@@ -1,0 +1,20 @@
+services:
+  tickets:
+    build:
+      context: .
+      args:
+        GO_IMAGE: ${GO_IMAGE:-golang:1.26-alpine}
+        RUNTIME_IMAGE: ${RUNTIME_IMAGE:-alpine:3.23}
+        GO_MODULE_PROXY: ${GO_MODULE_PROXY:-https://proxy.golang.org,direct}
+    environment:
+      APP_PASSWORD: ${APP_PASSWORD:?set APP_PASSWORD in .env}
+      APP_SECURE_COOKIES: ${APP_SECURE_COOKIES:-false}
+    ports:
+      - "${APP_BIND:-0.0.0.0}:${APP_PORT:-8080}:8080"
+    volumes:
+      - tickets-data:/data
+    read_only: true
+    restart: unless-stopped
+
+volumes:
+  tickets-data:

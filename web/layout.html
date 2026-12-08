@@ -1,0 +1,151 @@
+{{define "layout"}}
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{{.Title}} · 云效票据台</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script defer src="/assets/app.js"></script>
+</head>
+<body class="{{.Screen}}">
+{{if eq .Screen "login"}}
+  <main class="login-page">
+    <div class="login-aside">
+      <a class="wordmark" href="/login"><span class="wordmark-icon" aria-hidden="true">Y</span><span>云效票据台</span></a>
+      <div class="login-aside-copy">
+        <p>云效工作项<br>查询</p>
+        <span>按编号查询需求、任务和缺陷。</span>
+      </div>
+    </div>
+    <section class="login-content">
+      <form class="login-form" action="/login" method="post">
+        <h1>登录</h1>
+        <p class="login-intro">输入访问密码进入工作台。</p>
+        {{if .Error}}<div class="notice notice-error" role="alert">{{.Error}}</div>{{end}}
+        <label class="field-label" for="password">访问密码</label>
+        <div class="password-wrap">
+          <input class="text-input" id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+          <button class="reveal-button" type="button" data-toggle-password="password" aria-label="显示密码" aria-pressed="false">显示</button>
+        </div>
+        <button class="button button-primary login-submit" type="submit">进入工作台 <span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+  </main>
+{{else}}
+  <header{{if eq .Screen "search"}} class="sticky-heading" data-sticky-heading{{end}}>
+    <div class="topbar">
+      <a class="wordmark" href="/"><span class="wordmark-icon" aria-hidden="true">Y</span><span>云效票据台</span></a>
+      <div class="topbar-right">
+        <span class="connection-status {{if .Configured}}is-online{{end}}"><span class="signal"></span>{{if .Configured}}已配置{{else}}待配置{{end}}</span>
+        <nav class="primary-nav" aria-label="主导航">
+          <a class="{{if eq .Screen "search"}}is-active{{end}}" {{if eq .Screen "search"}}aria-current="page"{{end}} href="/">工作项查询</a>
+          <a class="{{if eq .Screen "settings"}}is-active{{end}}" {{if eq .Screen "settings"}}aria-current="page"{{end}} href="/settings">云效设置</a>
+        </nav>
+        <form action="/logout" method="post"><button class="icon-button logout-button" type="submit" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m8-7h6a2 2 0 012 2v10a2 2 0 01-2 2h-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+      </div>
+    </div>
+    {{if eq .Screen "search"}}
+      <section class="query-toolbar" aria-label="工作项查询工具">
+        <form class="selection-form" method="get" action="/" data-auto-submit>
+          <label class="field-label" for="org">云效组织</label>
+          <select class="text-input" id="org" name="org" required {{if not .Organizations}}disabled{{end}}>
+            <option value="" disabled {{if not .OrgID}}selected{{end}}>请选择组织</option>
+            {{range .Organizations}}<option value="{{.ID}}" {{if eq .ID $.OrgID}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          {{if .Organizations}}<noscript><button class="button button-secondary" type="submit">选择组织</button></noscript>{{end}}
+        </form>
+
+        <form class="selection-form" method="get" action="/" data-auto-submit>
+          <input type="hidden" name="org" value="{{.OrgID}}">
+          <label class="field-label" for="project">云效项目</label>
+          <select class="text-input" id="project" name="project" required {{if not .Projects}}disabled{{end}}>
+            <option value="" disabled {{if not .Project.ID}}selected{{end}}>{{if .OrgID}}请选择项目{{else}}请先选组织{{end}}</option>
+            {{range .Projects}}<option value="{{.ID}}" {{if eq .ID $.Project.ID}}selected{{end}}>{{.Name}}{{if and .Code (ne .Name .Code)}}（{{.Code}}）{{end}}</option>{{end}}
+          </select>
+          {{if .Projects}}<noscript><button class="button button-secondary" type="submit">选择项目</button></noscript>{{end}}
+        </form>
+
+        <form class="search-form" method="get" action="/" {{if .Project.Code}}data-search-form{{end}}>
+          <input type="hidden" name="org" value="{{.OrgID}}">
+          <input type="hidden" name="project" value="{{.Project.ID}}">
+          <label class="field-label" for="number">工作项编号{{if .Project.Code}} <kbd class="shortcut-hint" title="按 / 聚焦编号">/</kbd>{{end}}</label>
+          <input class="text-input {{if eq .ErrorField "number"}}input-error{{end}}" id="number" name="number" type="text" {{if .Project.Code}}aria-keyshortcuts="/"{{end}} value="{{.Number}}" placeholder="{{if .Project.Code}}1162 或 {{.Project.Code}}-1162{{else}}请先选项目{{end}}" maxlength="128" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" {{if eq .ErrorField "number"}}aria-invalid="true" aria-describedby="number-error"{{end}} required {{if not .Project.Code}}disabled{{end}}>
+          <button class="button button-primary search-submit" type="submit" {{if not .Project.Code}}disabled{{end}}>查询</button>
+        </form>
+      </section>
+      {{if .Ticket}}
+        <header class="ticket-header">
+          <div class="ticket-heading">
+            <div class="ticket-category">{{if .Ticket.Type}}{{.Ticket.Type}} <span>/</span> {{end}}{{.Ticket.Number}}</div>
+            <h1 id="ticket-title">{{.Ticket.Title}}</h1>
+          </div>
+          <div class="ticket-actions">
+            {{if .Ticket.Status}}<div class="ticket-status"><span class="status-dot"></span>{{.Ticket.Status}}</div>{{end}}
+            <button class="button button-secondary copy-button" type="button" data-copy-number="{{.Ticket.Number}}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v10a2 2 0 002 2h2" stroke="currentColor" stroke-width="1.6"/></svg><span>复制编号</span></button>
+          </div>
+        </header>
+      {{end}}
+    {{end}}
+  </header>
+  {{if eq .Screen "settings"}}
+    <main class="workspace">
+      <div class="page-heading">
+        <h1>云效设置</h1>
+        <p class="page-description">保存个人访问令牌后，选择要查询的组织。</p>
+      </div>
+      <section class="content-section settings-section">
+        <form class="settings-form" action="/settings" method="post">
+          {{if and .Error (not .ErrorField)}}<div class="notice notice-error" role="alert">{{.Error}}</div>{{end}}
+          <label class="field-label" for="token">个人访问令牌{{if not .Configured}} <span aria-hidden="true">*</span>{{end}}</label>
+          <p class="field-hint" id="token-hint">{{if .Configured}}留空继续使用已保存的令牌。{{else}}令牌需要组织只读权限，才能读取可选组织。{{end}}</p>
+          <div class="password-wrap">
+            <input class="text-input {{if eq .ErrorField "token"}}input-error{{end}}" id="token" name="token" type="password" autocomplete="new-password" aria-describedby="token-hint token-error" {{if eq .ErrorField "token"}}aria-invalid="true"{{end}} {{if not .Configured}}required{{end}}>
+            <button class="reveal-button" type="button" data-toggle-password="token" aria-label="显示令牌" aria-pressed="false">显示</button>
+          </div>
+          <span class="field-error" id="token-error" aria-live="polite">{{if eq .ErrorField "token"}}{{.Error}}{{end}}</span>
+          <div class="form-actions"><button class="button button-primary" type="submit">保存并选择组织 <span aria-hidden="true">→</span></button></div>
+        </form>
+
+      </section>
+    </main>
+  {{else}}
+    <main class="work-item-content">
+      {{if .Ticket}}
+      <section class="ticket" aria-labelledby="ticket-title">
+        <div class="ticket-fields">{{range .Ticket.Fields}}{{if .Value}}<div class="ticket-field"><span>{{.Name}}</span><strong>{{.Value}}</strong></div>{{end}}{{end}}</div>
+        {{if .Ticket.Labels}}<div class="ticket-labels">{{range .Ticket.Labels}}<span class="label-chip">{{.}}</span>{{end}}</div>{{end}}
+        {{if .Ticket.Description}}<section class="ticket-description"><div class="description-heading"><h2>描述</h2></div><div class="prose">{{.Ticket.Description}}</div></section>{{end}}
+        <details class="raw-details"><summary>查看原始数据 <span>JSON</span></summary><pre><code>{{.Ticket.Raw}}</code></pre></details>
+      </section>
+      {{else}}
+        <div class="work-item-state">
+          {{if not .Configured}}
+            <p class="notice notice-warning" role="status">请先配置云效个人访问令牌，再选择组织。</p>
+            <a class="button button-primary setup-link" href="/settings">前往云效设置</a>
+          {{else if .Error}}
+            <p class="notice notice-error" {{if eq .ErrorField "number"}}id="number-error"{{end}} role="alert">{{.Error}}</p>
+            {{if not .Organizations}}<a class="button button-secondary setup-link" href="/settings">前往云效设置</a>{{end}}
+          {{else if not .Organizations}}
+            <p class="notice notice-warning" role="status">这个令牌没有可选的云效组织。</p>
+            <a class="button button-secondary setup-link" href="/settings">前往云效设置</a>
+          {{else if not .OrgID}}
+            <p>请在顶部工具条选择云效组织。</p>
+          {{else if not .Projects}}
+            <p class="notice notice-warning" role="status">此组织没有可选的项目。请确认令牌所属用户可以访问该组织的项目。</p>
+          {{else if not .Project.ID}}
+            <p>请在顶部工具条选择项目。</p>
+          {{else if not .Project.Code}}
+            <p class="notice notice-warning" role="status">云效未返回此项目的编号前缀，请核对云效中的项目设置。</p>
+          {{else}}
+            <p>输入工作项编号即可查看详情。</p>
+          {{end}}
+        </div>
+      {{end}}
+    </main>
+  {{end}}
+{{end}}
+</body>
+</html>
+{{end}}
