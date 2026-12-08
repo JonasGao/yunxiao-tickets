@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -271,6 +272,16 @@ func (a *application) search(w http.ResponseWriter, r *http.Request) {
 		render(w, status, data)
 		return
 	}
+	relationsCtx, cancelRelations := context.WithTimeout(ctx, 8*time.Second)
+	defer cancelRelations()
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		data.Ticket.Associated = a.yx.relations(relationsCtx, token, data.OrgID, data.Ticket.ID, "ASSOCIATED")
+	})
+	wg.Go(func() {
+		data.Ticket.Children = a.yx.relations(relationsCtx, token, data.OrgID, data.Ticket.ID, "SUB")
+	})
+	wg.Wait()
 	render(w, http.StatusOK, data)
 }
 

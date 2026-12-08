@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -148,6 +149,61 @@ func (c *yunxiaoClient) lookup(ctx context.Context, token, orgID, projectID, num
 		return nil, errors.New("work item detail does not match the requested number")
 	}
 	return raw, nil
+}
+
+// relations loads the related work items for one relationship type.
+func (c *yunxiaoClient) relations(ctx context.Context, token, orgID, itemID, relationType string) relationView {
+	path := "/oapi/v1/projex/organizations/" + url.PathEscape(orgID) + "/workitems/"
+	var records []struct {
+		ResourceID   string `json:"resourceId"`
+		ResourceType string `json:"resourceType"`
+	}
+	query := url.Values{"relationType": {relationType}}
+	if _, err := c.request(ctx, http.MethodGet, path+url.PathEscape(itemID)+"/relationRecords?"+query.Encode(), token, nil, &records); err != nil {
+		status, message := lookupFailure(err)
+		if status == http.StatusBadGateway {
+			message = "无法读取关联记录，请检查「工作项相关项」只读权限或稍后重试。"
+		}
+		return relationView{Error: message}
+	}
+
+	var result relationView
+	seen := make(map[string]bool)
+	for _, record := range records {
+		// The API returns category names (Req, Task, Bug) as well as WORKITEM.
+		switch strings.ToUpper(record.ResourceType) {
+		case "WORKITEM", "REQ", "TASK", "BUG":
+		default:
+			continue
+		}
+		if record.ResourceID == "" || seen[record.ResourceID] {
+			continue
+		}
+		seen[record.ResourceID] = true
+		result.Items = append(result.Items, relatedTicket{ID: record.ResourceID, Title: "工作项详情暂不可用"})
+	}
+	// Bound concurrent detail requests while preserving the API's list order.
+	var wg sync.WaitGroup
+	for worker := 0; worker < min(4, len(result.Items)); worker++ {
+		wg.Go(func() {
+			for i := worker; i < len(result.Items); i += min(4, len(result.Items)) {
+				if ctx.Err() != nil {
+					return
+				}
+				item := &result.Items[i]
+				var detail workItemDetail
+				if _, err := c.request(ctx, http.MethodGet, path+url.PathEscape(item.ID), token, nil, &detail); err != nil {
+					continue
+				}
+				item.Number = detail.SerialNumber
+				item.Title = firstNonEmpty(detail.Subject, detail.SerialNumber, item.ID)
+				item.Status = firstNonEmpty(detail.Status.DisplayName, detail.Status.Name)
+				item.Assignee = detail.AssignedTo.Name
+			}
+		})
+	}
+	wg.Wait()
+	return result
 }
 
 func (c *yunxiaoClient) findWorkItem(ctx context.Context, path, token, projectID, number string) (string, error) {

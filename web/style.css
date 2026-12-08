@@ -219,6 +219,32 @@ h1 { font-size: 2.25rem; line-height: 1.2; letter-spacing: -.04em; }
 .ticket-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; min-width: 0; }
 .ticket-status { padding: .15rem .55rem; max-width: 100%; border-radius: 6px; background: #d1ebdb; color: #174c3f; white-space: normal; overflow-wrap: anywhere; }
 
+.ticket-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 28%);
+  align-items: start;
+  min-height: 60vh;
+}
+.ticket-layout > .ticket { min-width: 0; }
+.ticket-relations { min-width: 0; border-left: 1px solid var(--border); }
+.relation-section { padding: 1.25rem 1.25rem; }
+.relation-section + .relation-section { border-top: 1px solid var(--border); }
+.relation-section h2 { display: flex; align-items: baseline; gap: .55rem; font-size: 1.0625rem; }
+.relation-section h2 span { color: var(--muted); font-size: .85rem; font-weight: 400; }
+.relation-list { margin: .75rem 0 0; padding: 0; list-style: none; }
+.relation-list li { padding: .8rem 0; overflow-wrap: anywhere; }
+.relation-list li + li { border-top: 1px solid var(--border); }
+.relation-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem .5rem; color: var(--muted); font-size: .8rem; }
+.relation-status { background: #eaf4ee; border-radius: 4px; padding: .1rem .35rem; color: var(--strong); }
+.relation-title { font-size: .94rem; font-weight: 600; margin-top: .25rem; }
+.relation-assignee, .relation-empty { color: var(--muted); font-size: .85rem; margin-top: .45rem; }
+.relation-error { color: #8b302c; font-size: .875rem; margin-top: .65rem; overflow-wrap: anywhere; }
+
+@media (max-width: 940px) {
+  .ticket-layout { grid-template-columns: minmax(0, 1fr); }
+  .ticket-relations { border-left: 0; border-top: 1px solid var(--border); }
+}
+
 .ticket-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));

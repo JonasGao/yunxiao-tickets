@@ -27,6 +27,7 @@ type customField struct {
 }
 
 type workItemDetail struct {
+	ID           string          `json:"id"`
 	SerialNumber string          `json:"serialNumber"`
 	Subject      string          `json:"subject"`
 	Category     string          `json:"categoryId"`
@@ -53,7 +54,23 @@ type field struct {
 	Value string
 }
 
+type relatedTicket struct {
+	ID       string
+	Number   string
+	Title    string
+	Status   string
+	Assignee string
+}
+
+type relationView struct {
+	Items []relatedTicket
+	Error string
+}
+
 type ticketView struct {
+	ID          string
+	Associated  relationView
+	Children    relationView
 	Number      string
 	Title       string
 	Type        string
@@ -107,6 +124,7 @@ func makeTicketView(raw json.RawMessage) (*ticketView, error) {
 	}
 	categories := map[string]string{"Req": "需求", "Task": "任务", "Bug": "缺陷"}
 	view := &ticketView{
+		ID:          detail.ID,
 		Number:      detail.SerialNumber,
 		Title:       firstNonEmpty(detail.Subject, detail.SerialNumber),
 		Type:        firstNonEmpty(detail.WorkItemType.Name, categories[detail.Category], detail.Category),

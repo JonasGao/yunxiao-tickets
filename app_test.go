@@ -87,6 +87,20 @@ func mockYunxiao(t *testing.T) *httptest.Server {
 				return
 			}
 			fmt.Fprint(w, `[{"id":"wrong","serialNumber":"DEMO-CORE-249"},{"id":"item-1","serialNumber":"DEMO-CORE-24"}]`)
+		case "GET /oapi/v1/projex/organizations/org-test/workitems/item-1/relationRecords":
+			switch r.URL.Query().Get("relationType") {
+			case "ASSOCIATED":
+				fmt.Fprint(w, `[{"resourceId":"related-1","resourceType":"WORKITEM"}]`)
+			case "SUB":
+				fmt.Fprint(w, `[{"resourceId":"child-1","resourceType":"Task"}]`)
+			default:
+				t.Error("unexpected relation type")
+				http.Error(w, "unknown relation", http.StatusBadRequest)
+			}
+		case "GET /oapi/v1/projex/organizations/org-test/workitems/related-1":
+			fmt.Fprint(w, `{"id":"related-1","serialNumber":"DEMO-CORE-25","subject":"关联需求","status":{"displayName":"进行中"},"assignedTo":{"name":"张三"}}`)
+		case "GET /oapi/v1/projex/organizations/org-test/workitems/child-1":
+			fmt.Fprint(w, `{"id":"child-1","serialNumber":"DEMO-CORE-26","subject":"子任务标题","status":{"displayName":"待处理"}}`)
 		case "GET /oapi/v1/projex/organizations/org-test/workitems/item-1":
 			fmt.Fprint(w, `{
 				"id": "item-1",
@@ -226,7 +240,7 @@ func TestAuthenticatedLookupAndSettings(t *testing.T) {
 	assertResponse(request(http.MethodGet, "/?org=org-test&project=proj-1&number=DEMO-CORE-2", nil, ""), http.StatusNotFound, "找不到这个工作项")
 	assertResponse(request(http.MethodGet, "/?org=org-test&project=proj-1&number=invalid", nil, ""), http.StatusBadRequest, "请输入数字编号")
 	result := request(http.MethodGet, "/?org=org-test&project=proj-1&number=+demo-core-24+", nil, "")
-	for _, content := range []string{"DEMO-CORE-24", "进行中", "林舟", "发布批次", "<strong>自定义字段</strong>"} {
+	for _, content := range []string{"DEMO-CORE-24", "进行中", "林舟", "发布批次", "<strong>自定义字段</strong>", "关联需求", "子任务标题", "DEMO-CORE-25", "DEMO-CORE-26"} {
 		assertResponse(result, http.StatusOK, content)
 	}
 	if strings.Contains(result.Body.String(), "<script>") || strings.Contains(result.Body.String(), fixtureToken) {

@@ -113,12 +113,24 @@
   {{else}}
     <main class="work-item-content">
       {{if .Ticket}}
+      <div class="ticket-layout">
       <section class="ticket" aria-labelledby="ticket-title">
         <div class="ticket-fields">{{range .Ticket.Fields}}{{if .Value}}<div class="ticket-field"><span>{{.Name}}</span><strong>{{.Value}}</strong></div>{{end}}{{end}}</div>
         {{if .Ticket.Labels}}<div class="ticket-labels">{{range .Ticket.Labels}}<span class="label-chip">{{.}}</span>{{end}}</div>{{end}}
         {{if .Ticket.Description}}<section class="ticket-description"><div class="description-heading"><h2>描述</h2></div><div class="prose">{{.Ticket.Description}}</div></section>{{end}}
         <details class="raw-details"><summary>查看原始数据 <span>JSON</span></summary><pre><code>{{.Ticket.Raw}}</code></pre></details>
       </section>
+      <aside class="ticket-relations" aria-label="工作项关系">
+        <section class="relation-section" aria-labelledby="associated-title">
+          <h2 id="associated-title">关联项 <span>{{if not .Ticket.Associated.Error}}{{len .Ticket.Associated.Items}}{{end}}</span></h2>
+          {{template "relation-items" .Ticket.Associated}}
+        </section>
+        <section class="relation-section" aria-labelledby="children-title">
+          <h2 id="children-title">子工作项 <span>{{if not .Ticket.Children.Error}}{{len .Ticket.Children.Items}}{{end}}</span></h2>
+          {{template "relation-items" .Ticket.Children}}
+        </section>
+      </aside>
+      </div>
       {{else}}
         <div class="work-item-state">
           {{if not .Configured}}
@@ -148,4 +160,22 @@
 {{end}}
 </body>
 </html>
+{{end}}
+
+{{define "relation-items"}}
+  {{if .Error}}
+    <p class="relation-error" role="status">{{.Error}}</p>
+  {{else if .Items}}
+    <ul class="relation-list">
+      {{range .Items}}
+      <li>
+        <div class="relation-meta"><span>{{if .Number}}{{.Number}}{{else}}{{.ID}}{{end}}</span>{{if .Status}}<span class="relation-status">{{.Status}}</span>{{end}}</div>
+        <p class="relation-title">{{.Title}}</p>
+        {{if .Assignee}}<p class="relation-assignee">负责人 · {{.Assignee}}</p>{{end}}
+      </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p class="relation-empty">暂无工作项</p>
+  {{end}}
 {{end}}
