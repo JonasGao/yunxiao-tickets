@@ -1,10 +1,12 @@
 for (const button of document.querySelectorAll("[data-toggle-password]")) {
   const input = document.getElementById(button.dataset.togglePassword);
+  button.hidden = false;
   button.addEventListener("click", () => {
     const show = input.type === "password";
     input.type = show ? "text" : "password";
-    button.textContent = show ? "隐藏" : "显示";
-    button.setAttribute("aria-pressed", String(show));
+    const label = show ? "隐藏" : "显示";
+    button.textContent = label;
+    button.setAttribute("aria-label", label + button.dataset.passwordName);
   });
 }
 
@@ -13,30 +15,249 @@ for (const form of document.querySelectorAll("[data-auto-submit]")) {
   select.addEventListener("change", () => form.requestSubmit());
 }
 
-const stickyHeading = document.querySelector("[data-sticky-heading]");
-if (stickyHeading) {
-  const topbar = stickyHeading.querySelector(".topbar");
-  let topbarHeight = 0;
-  let compact = false;
-
-  function updateToolbar() {
-    // Separate the two thresholds so the toolbar can resize without flickering.
-    const threshold = compact ? Math.max(0, topbarHeight - 36) : topbarHeight;
-    compact = window.scrollY > threshold;
-    stickyHeading.classList.toggle("is-compact", compact);
-  }
-
-  function measureTopbar() {
-    topbarHeight = topbar.offsetHeight;
-    stickyHeading.style.setProperty("--topbar-height", topbarHeight + "px");
-    updateToolbar();
-  }
-
-  new ResizeObserver(measureTopbar).observe(topbar);
-  window.addEventListener("scroll", updateToolbar, { passive: true });
-  window.addEventListener("pageshow", measureTopbar);
-  measureTopbar();
+function normalizeSearch(text) {
+  return text.normalize("NFKC").toLowerCase();
 }
+
+function matchesInOrder(text, term) {
+  let offset = 0;
+  for (const character of term) {
+    const index = text.indexOf(character, offset);
+    if (index === -1) return false;
+    offset = index + character.length;
+  }
+  return true;
+}
+
+function enableSearchableSelect(select) {
+  const label = select.labels[0];
+  const control = document.createElement("div");
+  control.className = "searchable-select";
+  const input = document.createElement("input");
+  input.id = select.id + "-search";
+  input.className = "text-input";
+  input.placeholder = select.dataset.searchableSelect;
+  input.autocomplete = "off";
+  input.autocapitalize = "none";
+  input.spellcheck = false;
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+
+  const popup = document.createElement("div");
+  popup.className = "select-popup";
+  popup.hidden = true;
+  const list = document.createElement("ul");
+  list.id = select.id + "-matches";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", label.textContent.trim());
+  input.setAttribute("aria-controls", list.id);
+  const empty = document.createElement("p");
+  empty.setAttribute("role", "status");
+  empty.textContent = "没有匹配的选项";
+  popup.append(list, empty);
+  control.append(input, popup);
+  select.after(control);
+  select.hidden = true;
+  label.htmlFor = input.id;
+
+  let matches = [];
+  let active = -1;
+  const options = Array.from(select.options).filter(option => !option.disabled).map((option, index) => {
+    const item = document.createElement("li");
+    item.id = list.id + "-" + index;
+    item.textContent = option.textContent;
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", "false");
+    item.addEventListener("click", () => commit(option));
+    return { option, item, text: normalizeSearch(option.textContent + " " + (option.dataset.search || "")) };
+  });
+
+  function highlight(index) {
+    matches[active]?.item.setAttribute("aria-selected", "false");
+    active = index;
+    const item = matches[active]?.item;
+    if (!item) {
+      input.removeAttribute("aria-activedescendant");
+      return;
+    }
+    item.setAttribute("aria-selected", "true");
+    input.setAttribute("aria-activedescendant", item.id);
+    item.scrollIntoView({block: "nearest", container: "nearest"});
+  }
+
+  function filter() {
+    const terms = normalizeSearch(input.value).trim().split(/\s+/u).filter(Boolean);
+    const direct = [];
+    const fuzzy = [];
+    for (const option of options) {
+      if (terms.every(term => option.text.includes(term))) direct.push(option);
+      else if (terms.every(term => matchesInOrder(option.text, term))) fuzzy.push(option);
+    }
+    highlight(-1);
+    matches = direct.concat(fuzzy);
+    list.replaceChildren(...matches.map(match => match.item));
+    list.scrollTop = 0;
+    empty.hidden = matches.length > 0;
+  }
+
+  function open() {
+    if (!popup.hidden) return;
+    input.value = "";
+    filter();
+    popup.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    if (select.value) highlight(matches.findIndex(match => match.option.value === select.value));
+  }
+
+  function close() {
+    highlight(-1);
+    popup.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    input.value = select.value ? select.selectedOptions[0].textContent : "";
+  }
+
+  function commit(option) {
+    const changed = select.value !== option.value;
+    select.value = option.value;
+    close();
+    if (changed) select.dispatchEvent(new Event("change", {bubbles: true}));
+  }
+
+  input.addEventListener("focus", open);
+  input.addEventListener("click", open);
+  input.addEventListener("blur", close);
+  list.addEventListener("mousedown", event => event.preventDefault());
+  input.addEventListener("input", () => {
+    popup.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    filter();
+  });
+  input.addEventListener("keydown", event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    switch (event.key) {
+      case "ArrowDown":
+      case "ArrowUp":
+        event.preventDefault();
+        open();
+        if (matches.length) {
+          const next = event.key === "ArrowDown" ? active + 1 : (active < 0 ? matches.length - 1 : active - 1);
+          highlight(Math.max(0, Math.min(next, matches.length - 1)));
+        }
+        break;
+      case "Enter":
+        event.preventDefault();
+        if (popup.hidden) open();
+        else if (matches.length) commit(matches[Math.max(active, 0)].option);
+        break;
+      case "Escape":
+        if (popup.hidden) return;
+        event.preventDefault();
+        close();
+        break;
+    }
+  });
+  window.addEventListener("pageshow", close);
+  close();
+}
+
+for (const select of document.querySelectorAll("[data-searchable-select]:enabled")) {
+  enableSearchableSelect(select);
+}
+
+const scrollableContent = document.querySelectorAll(".prose pre, .prose table, .raw-details pre");
+if (scrollableContent.length && typeof ResizeObserver !== "undefined") {
+  const resizeObserver = new ResizeObserver(entries => {
+    for (const {target} of entries) {
+      const hasOverflow = target.scrollWidth > target.clientWidth || target.scrollHeight > target.clientHeight;
+      if (hasOverflow) target.tabIndex = 0;
+      else target.removeAttribute("tabindex");
+    }
+  });
+  for (const element of scrollableContent) resizeObserver.observe(element);
+}
+
+const loadingDelay = 200;
+const loadingAnnouncement = document.createElement("div");
+loadingAnnouncement.className = "sr-only";
+loadingAnnouncement.setAttribute("role", "status");
+document.body.append(loadingAnnouncement);
+let pendingLoad = null;
+
+function clearLoading() {
+  if (!pendingLoad) return;
+  clearTimeout(pendingLoad.timer);
+  pendingLoad.overlay?.remove();
+  pendingLoad.region?.classList.remove("request-loading-region");
+  pendingLoad.region?.removeAttribute("aria-busy");
+  loadingAnnouncement.textContent = "";
+  pendingLoad = null;
+}
+
+function startLoading(trigger, writing = false) {
+  clearLoading();
+  const pending = { writing };
+  pendingLoad = pending;
+  pending.timer = setTimeout(() => {
+    const target = document.getElementById(trigger.dataset.loadingTarget);
+    const bounds = target?.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    const visibleTop = viewport?.offsetTop ?? 0;
+    const visibleBottom = visibleTop + (viewport?.height ?? window.innerHeight);
+    const targetVisible = bounds && Math.min(bounds.bottom, visibleBottom) - Math.max(bounds.top, visibleTop) >= 44;
+    const region = targetVisible ? target : trigger.closest(".filter-panel, .mr-section") || document.getElementById("main-content");
+    if (!region) return;
+
+    const overlay = document.createElement("div");
+    overlay.className = "request-loading";
+    if (region.clientHeight <= 240) overlay.classList.add("request-loading-centered");
+    overlay.setAttribute("aria-hidden", "true");
+    const status = document.createElement("span");
+    status.className = "request-loading-status";
+    status.textContent = trigger.dataset.loadingMessage;
+    overlay.append(status);
+    pending.region = region;
+    pending.overlay = overlay;
+    region.classList.add("request-loading-region");
+    region.setAttribute("aria-busy", "true");
+    region.append(overlay);
+    loadingAnnouncement.textContent = status.textContent;
+  }, loadingDelay);
+}
+
+document.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (event.defaultPrevented || !form.matches("form[data-loading-target]")) return;
+  if (pendingLoad?.writing) {
+    event.preventDefault();
+    return;
+  }
+  startLoading(form, form.method === "post");
+});
+
+document.addEventListener("click", (event) => {
+  if (event.defaultPrevented || event.button !== 0 || event.altKey ||
+      event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const link = event.target.closest("a[data-loading-target]");
+  if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return;
+  if (pendingLoad?.writing) {
+    event.preventDefault();
+    return;
+  }
+  startLoading(link);
+});
+
+window.addEventListener("pagehide", clearLoading);
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) clearLoading();
+});
+window.navigation?.addEventListener("navigate", (event) => {
+  const pending = pendingLoad;
+  if (!pending || event.destination.sameDocument) return;
+  event.signal.addEventListener("abort", () => {
+    if (pendingLoad === pending) clearLoading();
+  }, {once: true});
+});
 
 const searchForm = document.querySelector("[data-search-form]");
 if (searchForm) {
@@ -44,9 +265,9 @@ if (searchForm) {
   const numberInput = searchForm.querySelector("#number");
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "/" || event.defaultPrevented || event.isComposing ||
-        event.ctrlKey || event.altKey || event.metaKey || numberInput.disabled ||
-        submit.disabled) {
+    if ((event.key !== "/" && event.code !== "Slash") || !event.altKey ||
+        event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || numberInput.disabled ||
+        submit.disabled || pendingLoad) {
       return;
     }
     const target = event.target;
@@ -55,19 +276,8 @@ if (searchForm) {
       return;
     }
     event.preventDefault();
-    numberInput.focus({ preventScroll: true });
+    numberInput.focus();
     numberInput.select();
-  });
-
-  searchForm.addEventListener("submit", () => {
-    submit.disabled = true;
-    submit.setAttribute("aria-busy", "true");
-    submit.textContent = "查询中";
-  });
-  window.addEventListener("pageshow", () => {
-    submit.disabled = false;
-    submit.removeAttribute("aria-busy");
-    submit.textContent = "查询";
   });
 }
 

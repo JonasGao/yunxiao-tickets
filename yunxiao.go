@@ -294,6 +294,9 @@ func (c *yunxiaoClient) request(ctx context.Context, method, path, token string,
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		return nil, upstreamError{Status: resp.StatusCode}
 	}
+	if out == nil {
+		return resp.Header, nil
+	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
 	if err != nil {
 		return nil, err

@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>云效票据台 · 加载反馈原型</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--background, #fff); color: var(--foreground, #182423); font: 14px/1.5 var(--font-sans, "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif); }
+  h1, h2, h3, p, fieldset { margin: 0; }
+  button, input, select { font: inherit; }
+  button, select, label { cursor: pointer; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--ring, #18836d); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .intro { font-size: .94rem; margin-bottom: .7rem; }
+  .config { display: flex; flex-wrap: wrap; align-items: start; gap: .75rem 1rem; margin-bottom: .6rem; }
+  fieldset { display: flex; flex-wrap: wrap; gap: .35rem; padding: 0; border: 0; min-width: 0; }
+  legend { margin-bottom: .3rem; padding: 0; font-size: .8rem; font-weight: 650; }
+  .choice { position: relative; display: inline-flex; align-items: center; gap: .35rem; min-height: 42px; padding: .35rem .62rem; border: 1px solid var(--input, #b3c5bc); border-radius: .5rem; background: var(--background, #fff); }
+  .choice:has(input:checked) { color: var(--primary-foreground, #fff); background: var(--primary, #126252); border-color: var(--primary, #126252); }
+  .choice:has(input:focus-visible) { outline: 2px solid var(--ring, #18836d); outline-offset: 2px; }
+  .choice:hover:not(:has(input:checked)) { background: var(--accent, #edf5f0); color: var(--accent-foreground, #1a3d35); }
+  .variant-note { color: var(--muted-foreground, #4b625a); margin-bottom: .75rem; }
+  .full-spinner, .inline-spinner { display: inline-block; flex: none; width: 1rem; height: 1rem; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .72s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .preview { --ui-dark: #102f2b; --ui-green: #126252; --ui-ink: #172b2a; --ui-muted: #4d6460; --ui-line: #d9e4df; --ui-control: #7b9288; background: #f1f5f3; color: var(--ui-ink); border-radius: var(--radius, .75rem); border: 1px solid var(--ui-line); overflow: hidden; }
+  .preview :focus-visible { outline-color: #18836d; }
+  .bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem .75rem; padding: .65rem 1rem; background: var(--ui-dark); color: #edf8f0; }
+  .brand { display: flex; align-items: center; gap: .45rem; margin-right: auto; font-weight: 700; white-space: nowrap; }
+  .brand-mark { display: grid; place-items: center; width: 1.65rem; height: 1.65rem; border-radius: .35rem; background: #acf0c7; color: #123b32; }
+  .bar nav { display: flex; flex-wrap: wrap; gap: .2rem; }
+  .bar nav button { min-height: 38px; padding: .24rem .6rem; border: 0; border-radius: .4rem; color: #dbeae3; background: transparent; }
+  .bar nav [aria-pressed=true] { color: #fff; background: #285048; box-shadow: inset 0 -2px #acf0c7; }
+  .bar button:focus-visible { outline-color: #acf0c7; }
+  .header-feedback { display: flex; align-items: center; gap: .5rem; background: #ddf1e4; color: #174c3f; border-radius: .45rem; padding: .4rem .65rem; min-height: 34px; }
+  .workspace { position: relative; padding: 1rem; }
+  .title { font-size: 1.5rem; line-height: 1.25; margin-bottom: .75rem; }
+  .filters { position: relative; display: grid; align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.35fr); gap: .65rem; padding: .85rem; border: 1px solid var(--ui-line); border-radius: .6rem; background: #f6faf7; }
+  #list .filters { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, .8fr); }
+  #list .entry-field { grid-column: 1 / -1; max-width: 24rem; width: 100%; }
+  .field { min-width: 0; }
+  .field label { display: block; margin-bottom: .26rem; font-size: .8rem; font-weight: 680; }
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; }
+  .input, .action { min-height: 42px; border-radius: .45rem; }
+  .input { width: 100%; min-width: 0; padding: .45rem .6rem; border: 1px solid var(--ui-control); background: #fff; color: var(--ui-ink); }
+  .input:disabled, .action:disabled { background: #eaf0ed; color: var(--ui-muted); cursor: default; }
+  select.input { appearance: none; padding-right: 1.9rem; text-overflow: ellipsis; }
+  .select-control { position: relative; }
+  .select-control::after { content: ""; position: absolute; top: calc(50% - .32rem); right: .7rem; width: .4rem; height: .4rem; transform: rotate(45deg); border: solid var(--ui-muted); border-width: 0 1.5px 1.5px 0; pointer-events: none; }
+  .select-control.is-waiting::after { display: none; }
+  .action { position: relative; padding: .4rem .7rem; border: 1px solid var(--ui-control); background: #fff; color: #285048; font-weight: 650; white-space: nowrap; }
+  .action:hover { background: #e9f3ed; }
+  .primary { color: #fff; background: var(--ui-green); border-color: var(--ui-green); }
+  .primary:hover { background: #0d4e40; }
+  .danger { color: #8b302c; }
+  .inline-spinner { position: absolute; inset: calc(50% - .5rem) .66rem auto auto; width: .9rem; height: .9rem; pointer-events: none; }
+  .select-control .inline-spinner { color: var(--ui-green); }
+  .action.is-waiting:not(.result-link) { color: transparent; }
+  .action:not(.result-link) .inline-spinner { inset-inline: calc(50% - .45rem) auto; color: var(--ui-green); }
+  .primary.action:not(.result-link) .inline-spinner { color: #fff; }
+  .result-link .inline-spinner { color: var(--ui-green); }
+  .region { position: relative; min-height: 5.5rem; padding: .9rem; border: 1px solid var(--ui-line); border-radius: .65rem; background: #fff; }
+  .filters + .region { margin-top: .7rem; }
+  .result-title { font-size: .98rem; font-weight: 710; }
+  .meta { margin-top: .3rem; color: var(--ui-muted); font-size: .79rem; overflow-wrap: anywhere; }
+  .badge { display: inline-block; padding: .1rem .38rem; margin-right: .32rem; border-radius: .28rem; color: #174c3f; background: #d1ebdb; }
+  .result-link { width: 100%; text-align: left; white-space: normal; padding: .45rem .55rem; border: 0; }
+  .detail-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: .65rem; }
+  .detail-layout .action-area { grid-column: 2; grid-row: 1; }
+  .detail-layout .description { grid-column: 1; grid-row: 1; }
+  .section-title { font-size: .88rem; margin-bottom: .4rem; }
+  .review-buttons, .merge-controls { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .merge-controls { margin-top: .6rem; }
+  .merge-controls .select-control { flex: 1 1 8rem; }
+  .branch-cleanup { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .7rem; }
+  .branch-cleanup code { overflow-wrap: anywhere; }
+  .region-feedback { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; padding: .6rem; border-radius: inherit; background: #f6faf7ed; pointer-events: none; }
+  .region-feedback > span { display: flex; align-items: center; justify-content: center; gap: .55rem; padding: .45rem .7rem; background: #fff; color: var(--ui-green); border: 1px solid var(--ui-line); border-radius: .45rem; font-weight: 650; }
+  .outcome { margin: .65rem 0 0; color: var(--ui-muted); min-height: 1.25rem; font-size: .8rem; }
+  @media (max-width: 600px) {
+    .bar { padding-inline: .7rem; }
+    .bar nav { flex: 1 0 100%; order: 1; }
+    .bar nav button { flex: 1; padding-inline: .32rem; }
+    .workspace { padding: .7rem; }
+    .filters, #list .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: .65rem; }
+    .state-field { grid-column: 1 / -1; }
+    .entry-field { grid-column: 1 / -1; }
+    .detail-layout { display: flex; flex-direction: column; }
+    .action-area { order: -1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .full-spinner, .inline-spinner { animation: none; }
+  }
+</style>
+<body>
+  <p class="intro">试试切换云效组织，再选择项目或仓库。查询和 MR 操作也可以试跑。请求超过 200 ms 才显示转圈。</p>
+  <div class="config">
+    <fieldset id="variants">
+      <legend>提示位置</legend>
+      <label class="choice"><input class="sr-only" type="radio" name="variant" value="a" checked>A · 控件内</label>
+      <label class="choice"><input class="sr-only" type="radio" name="variant" value="b">B · 内容区</label>
+      <label class="choice"><input class="sr-only" type="radio" name="variant" value="c">C · 页头</label>
+    </fieldset>
+    <fieldset>
+      <legend>模拟耗时</legend>
+      <label class="choice"><input class="sr-only" type="radio" name="delay" value="120">快 · 120 ms</label>
+      <label class="choice"><input class="sr-only" type="radio" name="delay" value="1600" checked>慢 · 1.6 秒</label>
+    </fieldset>
+  </div>
+  <p class="variant-note" id="variant-note"></p>
+  <section class="preview" aria-label="云效票据台原型">
+    <div class="bar">
+      <span class="brand"><span class="brand-mark" aria-hidden="true">Y</span>云效票据台</span>
+      <nav aria-label="演示页面">
+        <button type="button" data-scene="work" aria-pressed="true">工作项查询</button>
+        <button type="button" data-scene="list" aria-pressed="false">MR 列表</button>
+        <button type="button" data-scene="detail" aria-pressed="false">MR 操作</button>
+      </nav>
+      <div class="header-feedback" hidden><span class="full-spinner" aria-hidden="true"></span><span data-message></span></div>
+    </div>
+
+    <section class="workspace" id="work">
+      <h2 class="title">工作项查询</h2>
+      <div class="filters">
+        <div class="field"><label for="work-org">云效组织</label><div class="select-control"><select class="input" id="work-org" data-child="work-project" data-wait="正在加载项目…" data-done="项目列表已更新"><option value="demo">示例组织</option><option value="engineering">研发中心</option></select></div></div>
+        <div class="field"><label for="work-project">云效项目</label><div class="select-control"><select class="input" id="work-project" data-wait="正在切换项目…" data-done="已切换项目"></select></div></div>
+        <form class="field entry-field" data-wait="正在查询工作项…" data-done="工作项已加载">
+          <label for="work-id">工作项编号</label>
+          <div class="entry"><input class="input" id="work-id" value="124" required><button class="action primary" type="submit">查询</button></div>
+        </form>
+      </div>
+      <div class="region">
+        <div id="work-result">
+          <p class="meta">工作项 <span id="current-work-id">124</span></p>
+          <h3 class="result-title">补充结算失败时的提示信息</h3>
+          <p class="meta"><span class="badge">进行中</span>负责人 · 林舟</p>
+        </div>
+        <p class="meta" id="work-empty" hidden></p>
+      </div>
+      <p class="outcome" aria-hidden="true"></p>
+    </section>
+
+    <section class="workspace" id="list" hidden>
+      <h2 class="title">合并请求</h2>
+      <div class="filters">
+        <div class="field"><label for="mr-org">云效组织</label><div class="select-control"><select class="input" id="mr-org" data-child="mr-repo" data-wait="正在加载仓库…" data-done="仓库列表已更新"><option value="demo">示例组织</option><option value="engineering">研发中心</option></select></div></div>
+        <div class="field"><label for="mr-repo">代码仓库</label><div class="select-control"><select class="input" id="mr-repo" data-wait="正在加载合并请求…" data-done="合并请求列表已更新"></select></div></div>
+        <div class="field state-field"><label for="mr-state">状态</label><div class="select-control"><select class="input" id="mr-state" data-wait="正在筛选合并请求…" data-done="筛选已完成"><option>全部状态</option><option>进行中</option><option>已合并</option></select></div></div>
+        <form class="field entry-field" data-wait="正在打开 MR…" data-done="已打开合并请求" data-open-detail>
+          <label for="mr-id">MR ID</label>
+          <div class="entry"><input class="input" id="mr-id" value="!7" required><button class="action primary" type="submit">打开详情</button></div>
+        </form>
+      </div>
+      <div class="region">
+        <button class="result-link action" type="button" data-wait="正在打开 MR…" data-done="已打开合并请求" data-open-detail>
+          <span class="result-title">!7 <span id="mr-list-title">为结算任务补充重试机制</span></span><br>
+          <span class="meta"><span class="badge">待合并</span><span id="mr-repo-label"></span></span>
+        </button>
+        <p class="meta" id="mr-empty" hidden>选择代码仓库后查看合并请求。</p>
+      </div>
+      <p class="outcome" aria-hidden="true"></p>
+    </section>
+
+    <section class="workspace" id="detail" hidden>
+      <h2 class="title"><span id="current-mr-id">!7</span> <span id="current-mr-title">为结算任务补充重试机制</span></h2>
+      <div class="detail-layout">
+        <div class="region action-area">
+          <h3 class="section-title">评审与合并</h3>
+          <div class="review-buttons">
+            <button class="action" type="button" data-wait="正在提交评审…" data-done="已通过评审">通过评审</button>
+            <button class="action danger" type="button" data-wait="正在提交评审…" data-done="已提交不通过的评审意见">拒绝评审</button>
+          </div>
+          <form class="merge-controls" data-wait="正在合并…" data-done="合并完成">
+            <div class="select-control"><select class="input" name="method" aria-label="合并方式"><option>Squash 合并</option><option>创建合并提交</option><option>Rebase 合并</option></select></div>
+            <button class="action primary" type="submit">确认合并</button>
+          </form>
+          <div class="branch-cleanup" hidden>
+            <code>feature/billing-retry</code>
+            <button class="action danger" type="button" data-wait="正在删除源分支…" data-done="已删除源分支">删除源分支</button>
+          </div>
+        </div>
+        <div class="region description">
+          <h3 class="section-title">描述</h3>
+          <p>为超时任务增加重试，并在超过重试次数上限时记录失败原因。</p>
+          <p class="meta">林舟 · feature/billing-retry → main</p>
+        </div>
+      </div>
+      <p class="outcome" aria-hidden="true"></p>
+    </section>
+  </section>
+  <div class="sr-only" id="announcement" role="status" aria-live="polite"></div>
+
+<script>
+  const descriptions = {
+    a: "触发请求的按钮或下拉框就地转圈。",
+    b: "正在更新的筛选区、结果列表或操作区显示等待提示。",
+    c: "所有请求在页头的同一个位置转圈，并显示正在执行的操作。"
+  };
+  const choices = {
+    "work-project": {
+      demo: ["财务平台", "平台工程"],
+      engineering: ["移动端研发", "质量工程"]
+    },
+    "mr-repo": {
+      demo: ["财务平台 / 结算服务", "平台工程 / 发布管理"],
+      engineering: ["移动端研发 / 客户端", "质量工程 / 自动化测试"]
+    }
+  };
+  const preview = document.querySelector(".preview");
+  const note = document.querySelector("#variant-note");
+  const announce = document.querySelector("#announcement");
+  const headerFeedback = preview.querySelector(".header-feedback");
+  let activeRequest = null;
+
+  function showScene(id) {
+    for (const panel of preview.querySelectorAll(".workspace")) panel.hidden = panel.id !== id;
+    for (const button of preview.querySelectorAll("[data-scene]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.scene === id));
+    }
+  }
+
+  function endRequest() {
+    if (!activeRequest) return;
+    clearTimeout(activeRequest.waitTimer);
+    clearTimeout(activeRequest.endTimer);
+    activeRequest.cleanup?.();
+    activeRequest = null;
+  }
+
+  function updateChoices(parent, preselect = false) {
+    const child = document.getElementById(parent.dataset.child);
+    const isProject = child.id === "work-project";
+    const placeholder = new Option(isProject ? "请选择项目" : "请选择仓库", "", true, true);
+    placeholder.disabled = true;
+    child.replaceChildren(placeholder, ...choices[child.id][parent.value].map(name => new Option(name, name)));
+    if (preselect) child.selectedIndex = 1;
+    child.dataset.current = child.value;
+  }
+
+  function updateResults(scene, source) {
+    if (scene.id === "work") {
+      const project = scene.querySelector("#work-project");
+      const awaitingQuery = !source.matches("form");
+      scene.querySelector("#work-result").hidden = awaitingQuery;
+      const empty = scene.querySelector("#work-empty");
+      empty.hidden = !awaitingQuery;
+      empty.textContent = project.value ? "输入工作项编号后查询。" : "请选择项目。";
+      for (const control of scene.querySelectorAll("form input, form button")) {
+        control.disabled = !project.value;
+      }
+      return;
+    }
+    const repo = scene.querySelector("#mr-repo");
+    const state = scene.querySelector("#mr-state");
+    if (source.id !== "mr-state") {
+      state.selectedIndex = 0;
+      state.dataset.current = state.value;
+    }
+    state.disabled = !repo.value;
+    const row = scene.querySelector(".result-link");
+    const empty = scene.querySelector("#mr-empty");
+    scene.querySelector("#mr-repo-label").textContent = repo.value;
+    row.hidden = !repo.value || state.selectedIndex === 2;
+    empty.hidden = !row.hidden;
+    empty.textContent = repo.value ? "没有符合此状态的合并请求。" : "请选择仓库。";
+  }
+
+  function feedback(variant, trigger, region, label) {
+    announce.textContent = label;
+    if (variant === "a") {
+      const spinner = document.createElement("span");
+      spinner.className = "inline-spinner";
+      spinner.setAttribute("aria-hidden", "true");
+      trigger.append(spinner);
+      trigger.classList.add("is-waiting");
+      return () => {
+        spinner.remove();
+        trigger.classList.remove("is-waiting");
+      };
+    }
+    if (variant === "b") {
+      const overlay = document.createElement("div");
+      overlay.className = "region-feedback";
+      overlay.innerHTML = '<span><i class="full-spinner" aria-hidden="true"></i><span></span></span>';
+      overlay.querySelector("span span").textContent = label;
+      overlay.setAttribute("aria-hidden", "true");
+      region.append(overlay);
+      region.setAttribute("aria-busy", "true");
+      return () => {
+        overlay.remove();
+        region.removeAttribute("aria-busy");
+      };
+    }
+    headerFeedback.querySelector("[data-message]").textContent = label;
+    headerFeedback.hidden = false;
+    return () => { headerFeedback.hidden = true; };
+  }
+
+  function run(source, trigger) {
+    if (activeRequest) {
+      if (source.matches("select")) {
+        source.value = source === activeRequest.source ? activeRequest.selection : source.dataset.current;
+      }
+      return;
+    }
+    const variant = document.querySelector('input[name="variant"]:checked').value;
+    const delay = Number(document.querySelector('input[name="delay"]:checked').value);
+    const scene = source.closest(".workspace");
+    const dependent = source.dataset.child ? document.getElementById(source.dataset.child) : null;
+    const region = dependent ? scene.querySelector(".filters") : scene.querySelector(".region");
+    const label = source.dataset.wait;
+    const request = { source, selection: source.value };
+    activeRequest = request;
+    scene.querySelector(".outcome").textContent = "";
+    request.waitTimer = setTimeout(() => {
+      if (dependent) dependent.disabled = true;
+      request.cleanup = feedback(variant, trigger, region, label);
+    }, 200);
+    request.endTimer = setTimeout(() => {
+      endRequest();
+      if (source.matches("select")) source.dataset.current = source.value;
+      if (dependent) {
+        updateChoices(source);
+        dependent.disabled = false;
+      }
+      let resultScene = scene;
+      if (source.matches("[data-open-detail]")) {
+        const number = source.querySelector("input")?.value || "!7";
+        document.querySelector("#current-mr-id").textContent = number.startsWith("!") ? number : "!" + number;
+        document.querySelector("#current-mr-title").textContent = scene.querySelector("#mr-list-title").textContent;
+        if (!scene.hidden) showScene("detail");
+        resultScene = document.querySelector("#detail");
+      }
+      if (source.matches("#work form")) {
+        document.querySelector("#current-work-id").textContent = source.querySelector("input").value;
+      }
+      if (source.matches(".merge-controls")) {
+        scene.querySelector(".branch-cleanup").hidden = false;
+      }
+      if (source.matches(".branch-cleanup button")) {
+        scene.querySelector(".branch-cleanup").hidden = true;
+      }
+      if (source.matches("select") || source.matches("#work form")) updateResults(scene, source);
+      resultScene.querySelector(".outcome").textContent = source.dataset.done + " · " + delay + " ms";
+      announce.textContent = source.dataset.done;
+    }, delay);
+  }
+
+  preview.addEventListener("submit", event => {
+    event.preventDefault();
+    run(event.target, event.submitter || event.target.querySelector("button"));
+  });
+  preview.addEventListener("change", event => {
+    const select = event.target;
+    if (select.matches("select[data-wait]")) run(select, select.parentElement);
+  });
+  preview.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button) return;
+    if (button.dataset.scene) {
+      showScene(button.dataset.scene);
+    } else if (button.dataset.wait) {
+      run(button, button);
+    }
+  });
+  function updateVariant() {
+    const value = document.querySelector('input[name="variant"]:checked').value;
+    note.textContent = descriptions[value];
+  }
+  for (const select of preview.querySelectorAll("select[data-child]")) updateChoices(select, true);
+  for (const select of preview.querySelectorAll("select[data-wait]")) select.dataset.current = select.value;
+  updateResults(document.querySelector("#list"), document.querySelector("#mr-repo"));
+  document.querySelector("#variants").addEventListener("change", updateVariant);
+  updateVariant();
+</script>
+</body>
+</html>

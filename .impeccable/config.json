@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-12-08T06:38:27.116Z",
         "reason": "Agent verified: Go serves /assets/style.css from embedded web/style.css, which the static file scan cannot resolve. The live login heading is 36px desktop and 28px mobile with 16px body text. The rule passes when the scanner can resolve the stylesheet."
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "web/prototypes/loading.html"
+        ],
+        "createdAt": "2026-12-17T06:51:27.680Z",
+        "reason": "Agent: this standalone comparison intentionally inherits the product font stack from web/style.css so the loading designs can be compared in the existing interface."
       }
     ]
   }

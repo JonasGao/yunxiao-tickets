@@ -11,44 +11,49 @@
 </head>
 <body class="{{.Screen}}">
 {{if eq .Screen "login"}}
-  <main class="login-page">
+  <main class="login-page" id="main-content">
     <div class="login-aside">
       <a class="wordmark" href="/login"><span class="wordmark-icon" aria-hidden="true">Y</span><span>云效票据台</span></a>
       <div class="login-aside-copy">
-        <p>云效工作项<br>查询</p>
-        <span>按编号查询需求、任务和缺陷。</span>
+        <p>工作项与合并请求</p>
+        <span>按编号查工作项，查看和处理代码合并请求。</span>
       </div>
     </div>
     <section class="login-content">
       <form class="login-form" action="/login" method="post">
         <h1>登录</h1>
         <p class="login-intro">输入访问密码进入工作台。</p>
-        {{if .Error}}<div class="notice notice-error" role="alert">{{.Error}}</div>{{end}}
         <label class="field-label" for="password">访问密码</label>
         <div class="password-wrap">
-          <input class="text-input" id="password" name="password" type="password" autocomplete="current-password" required autofocus>
-          <button class="reveal-button" type="button" data-toggle-password="password" aria-label="显示密码" aria-pressed="false">显示</button>
+          <input class="text-input {{if .Error}}input-error{{end}}" id="password" name="password" type="password" autocomplete="current-password" required {{if .Error}}aria-invalid="true" aria-describedby="password-error"{{end}}>
+          <button class="reveal-button" type="button" data-toggle-password="password" data-password-name="密码" aria-label="显示密码" hidden>显示</button>
         </div>
+        {{if .Error}}<p class="field-error" id="password-error" role="alert">{{.Error}}</p>{{end}}
         <button class="button button-primary login-submit" type="submit">进入工作台 <span aria-hidden="true">→</span></button>
       </form>
     </section>
   </main>
 {{else}}
-  <header{{if eq .Screen "search"}} class="sticky-heading" data-sticky-heading{{end}}>
-    <div class="topbar">
-      <a class="wordmark" href="/"><span class="wordmark-icon" aria-hidden="true">Y</span><span>云效票据台</span></a>
-      <div class="topbar-right">
-        <span class="connection-status {{if .Configured}}is-online{{end}}"><span class="signal"></span>{{if .Configured}}已配置{{else}}待配置{{end}}</span>
-        <nav class="primary-nav" aria-label="主导航">
-          <a class="{{if eq .Screen "search"}}is-active{{end}}" {{if eq .Screen "search"}}aria-current="page"{{end}} href="/">工作项查询</a>
-          <a class="{{if eq .Screen "settings"}}is-active{{end}}" {{if eq .Screen "settings"}}aria-current="page"{{end}} href="/settings">云效设置</a>
-        </nav>
+  <a class="skip-link" href="#main-content">跳到主要内容</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/"><span class="wordmark-icon" aria-hidden="true">Y</span><span class="wordmark-name">云效票据台</span></a>
+      <nav class="primary-nav" aria-label="主导航">
+        <a {{if eq .Screen "search"}}aria-current="page"{{end}} aria-label="工作项查询" href="/">工作项<span class="nav-query-label">查询</span></a>
+        <a {{if eq .Screen "merge-requests"}}aria-current="page"{{end}} href="/merge-requests">合并请求</a>
+        <a {{if eq .Screen "settings"}}aria-current="page"{{end}} href="/settings">云效设置</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="connection-status {{if .Configured}}is-online{{end}}"><span class="signal" aria-hidden="true"></span>{{if .Configured}}已配置{{else}}待配置{{end}}</span>
         <form action="/logout" method="post"><button class="icon-button logout-button" type="submit" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m8-7h6a2 2 0 012 2v10a2 2 0 01-2 2h-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
       </div>
     </div>
-    {{if eq .Screen "search"}}
-      <section class="query-toolbar" aria-label="工作项查询工具">
-        <form class="selection-form" method="get" action="/" data-auto-submit>
+  </header>
+  {{if eq .Screen "search"}}
+    <main class="workspace work-item-content" id="main-content" tabindex="-1">
+      <div class="page-heading"><h1>工作项查询</h1></div>
+      <section class="filter-panel query-toolbar" id="work-filters" aria-label="工作项查询工具">
+        <form class="selection-form" method="get" action="/" data-auto-submit data-loading-target="work-filters" data-loading-message="正在加载项目…">
           <label class="field-label" for="org">云效组织</label>
           <select class="text-input" id="org" name="org" required {{if not .Organizations}}disabled{{end}}>
             <option value="" disabled {{if not .OrgID}}selected{{end}}>请选择组织</option>
@@ -57,87 +62,64 @@
           {{if .Organizations}}<noscript><button class="button button-secondary" type="submit">选择组织</button></noscript>{{end}}
         </form>
 
-        <form class="selection-form" method="get" action="/" data-auto-submit>
+        <form class="selection-form" method="get" action="/" data-auto-submit data-loading-target="work-filters" data-loading-message="正在切换项目…">
           <input type="hidden" name="org" value="{{.OrgID}}">
           <label class="field-label" for="project">云效项目</label>
-          <select class="text-input" id="project" name="project" required {{if not .Projects}}disabled{{end}}>
+          <select class="text-input" id="project" name="project" data-searchable-select="搜索项目名称或编号" required {{if not .Projects}}disabled{{end}}>
             <option value="" disabled {{if not .Project.ID}}selected{{end}}>{{if .OrgID}}请选择项目{{else}}请先选组织{{end}}</option>
             {{range .Projects}}<option value="{{.ID}}" {{if eq .ID $.Project.ID}}selected{{end}}>{{.Name}}{{if and .Code (ne .Name .Code)}}（{{.Code}}）{{end}}</option>{{end}}
           </select>
           {{if .Projects}}<noscript><button class="button button-secondary" type="submit">选择项目</button></noscript>{{end}}
         </form>
 
-        <form class="search-form" method="get" action="/" {{if .Project.Code}}data-search-form{{end}}>
+        <form class="search-form" method="get" action="/" data-loading-target="work-results" data-loading-message="正在查询工作项…" {{if .Project.Code}}data-search-form{{end}}>
           <input type="hidden" name="org" value="{{.OrgID}}">
           <input type="hidden" name="project" value="{{.Project.ID}}">
-          <label class="field-label" for="number">工作项编号{{if .Project.Code}} <kbd class="shortcut-hint" title="按 / 聚焦编号">/</kbd>{{end}}</label>
-          <input class="text-input {{if eq .ErrorField "number"}}input-error{{end}}" id="number" name="number" type="text" {{if .Project.Code}}aria-keyshortcuts="/"{{end}} value="{{.Number}}" placeholder="{{if .Project.Code}}1162 或 {{.Project.Code}}-1162{{else}}请先选项目{{end}}" maxlength="128" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" {{if eq .ErrorField "number"}}aria-invalid="true" aria-describedby="number-error"{{end}} required {{if not .Project.Code}}disabled{{end}}>
+          <label class="field-label" for="number">工作项编号{{if .Project.Code}} <kbd class="shortcut-hint" aria-hidden="true" title="按 Alt + / 聚焦编号">Alt + /</kbd>{{end}}</label>
+          <input class="text-input {{if eq .ErrorField "number"}}input-error{{end}}" id="number" name="number" type="text" {{if .Project.Code}}aria-keyshortcuts="Alt+/"{{end}} value="{{.Number}}" placeholder="{{if .Project.Code}}1162 或 {{.Project.Code}}-1162{{else}}请先选项目{{end}}" maxlength="128" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" {{if eq .ErrorField "number"}}aria-invalid="true" aria-describedby="number-error"{{end}} required {{if not .Project.Code}}disabled{{end}}>
           <button class="button button-primary search-submit" type="submit" {{if not .Project.Code}}disabled{{end}}>查询</button>
+          {{if eq .ErrorField "number"}}<p class="field-error" id="number-error" role="alert">{{.Error}}</p>{{end}}
         </form>
       </section>
+      <div class="loading-results" id="work-results">
       {{if .Ticket}}
+      <article class="content-section ticket-result" aria-labelledby="ticket-title">
         <header class="ticket-header">
           <div class="ticket-heading">
             <div class="ticket-category">{{if .Ticket.Type}}{{.Ticket.Type}} <span>/</span> {{end}}{{.Ticket.Number}}</div>
-            <h1 id="ticket-title">{{.Ticket.Title}}</h1>
+            <h2 id="ticket-title">{{.Ticket.Title}}</h2>
           </div>
           <div class="ticket-actions">
             {{if .Ticket.Status}}<div class="ticket-status"><span class="status-dot"></span>{{.Ticket.Status}}</div>{{end}}
-            <button class="button button-secondary copy-button" type="button" data-copy-number="{{.Ticket.Number}}"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v10a2 2 0 002 2h2" stroke="currentColor" stroke-width="1.6"/></svg><span>复制编号</span></button>
+            <button class="button button-secondary copy-button" type="button" data-copy-number="{{.Ticket.Number}}" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v10a2 2 0 002 2h2" stroke="currentColor" stroke-width="1.6"/></svg><span>复制编号</span></button>
           </div>
         </header>
-      {{end}}
-    {{end}}
-  </header>
-  {{if eq .Screen "settings"}}
-    <main class="workspace">
-      <div class="page-heading">
-        <h1>云效设置</h1>
-        <p class="page-description">保存个人访问令牌后，选择要查询的组织。</p>
-      </div>
-      <section class="content-section settings-section">
-        <form class="settings-form" action="/settings" method="post">
-          {{if and .Error (not .ErrorField)}}<div class="notice notice-error" role="alert">{{.Error}}</div>{{end}}
-          <label class="field-label" for="token">个人访问令牌{{if not .Configured}} <span aria-hidden="true">*</span>{{end}}</label>
-          <p class="field-hint" id="token-hint">{{if .Configured}}留空继续使用已保存的令牌。{{else}}令牌需要组织只读权限，才能读取可选组织。{{end}}</p>
-          <div class="password-wrap">
-            <input class="text-input {{if eq .ErrorField "token"}}input-error{{end}}" id="token" name="token" type="password" autocomplete="new-password" aria-describedby="token-hint token-error" {{if eq .ErrorField "token"}}aria-invalid="true"{{end}} {{if not .Configured}}required{{end}}>
-            <button class="reveal-button" type="button" data-toggle-password="token" aria-label="显示令牌" aria-pressed="false">显示</button>
+        <div class="ticket-layout">
+          <div class="ticket">
+            <dl class="ticket-fields">{{range .Ticket.Fields}}{{if .Value}}<div class="ticket-field"><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}{{end}}</dl>
+            {{if .Ticket.Labels}}<div class="ticket-labels">{{range .Ticket.Labels}}<span class="label-chip">{{.}}</span>{{end}}</div>{{end}}
+            {{if .Ticket.Description}}<section class="ticket-description"><h3 class="description-heading">描述</h3><div class="prose">{{.Ticket.Description}}</div></section>{{end}}
+            <details class="raw-details"><summary>查看原始数据 <span>JSON</span></summary><pre><code>{{.Ticket.Raw}}</code></pre></details>
           </div>
-          <span class="field-error" id="token-error" aria-live="polite">{{if eq .ErrorField "token"}}{{.Error}}{{end}}</span>
-          <div class="form-actions"><button class="button button-primary" type="submit">保存并选择组织 <span aria-hidden="true">→</span></button></div>
-        </form>
-
-      </section>
-    </main>
-  {{else}}
-    <main class="work-item-content">
-      {{if .Ticket}}
-      <div class="ticket-layout">
-      <section class="ticket" aria-labelledby="ticket-title">
-        <div class="ticket-fields">{{range .Ticket.Fields}}{{if .Value}}<div class="ticket-field"><span>{{.Name}}</span><strong>{{.Value}}</strong></div>{{end}}{{end}}</div>
-        {{if .Ticket.Labels}}<div class="ticket-labels">{{range .Ticket.Labels}}<span class="label-chip">{{.}}</span>{{end}}</div>{{end}}
-        {{if .Ticket.Description}}<section class="ticket-description"><div class="description-heading"><h2>描述</h2></div><div class="prose">{{.Ticket.Description}}</div></section>{{end}}
-        <details class="raw-details"><summary>查看原始数据 <span>JSON</span></summary><pre><code>{{.Ticket.Raw}}</code></pre></details>
-      </section>
-      <aside class="ticket-relations" aria-label="工作项关系">
-        <section class="relation-section" aria-labelledby="associated-title">
-          <h2 id="associated-title">关联项 <span>{{if not .Ticket.Associated.Error}}{{len .Ticket.Associated.Items}}{{end}}</span></h2>
-          {{template "relation-items" .Ticket.Associated}}
-        </section>
-        <section class="relation-section" aria-labelledby="children-title">
-          <h2 id="children-title">子工作项 <span>{{if not .Ticket.Children.Error}}{{len .Ticket.Children.Items}}{{end}}</span></h2>
-          {{template "relation-items" .Ticket.Children}}
-        </section>
-      </aside>
-      </div>
-      {{else}}
-        <div class="work-item-state">
+          <aside class="ticket-relations" aria-label="工作项关系">
+            <section class="relation-section" aria-labelledby="associated-title">
+              <h3 id="associated-title">关联项 <span>{{if not .Ticket.Associated.Error}}{{len .Ticket.Associated.Items}}{{end}}</span></h3>
+              {{template "relation-items" .Ticket.Associated}}
+            </section>
+            <section class="relation-section" aria-labelledby="children-title">
+              <h3 id="children-title">子工作项 <span>{{if not .Ticket.Children.Error}}{{len .Ticket.Children.Items}}{{end}}</span></h3>
+              {{template "relation-items" .Ticket.Children}}
+            </section>
+          </aside>
+        </div>
+      </article>
+      {{else if ne .ErrorField "number"}}
+        <div class="content-section work-item-state">
           {{if not .Configured}}
             <p class="notice notice-warning" role="status">请先配置云效个人访问令牌，再选择组织。</p>
             <a class="button button-primary setup-link" href="/settings">前往云效设置</a>
           {{else if .Error}}
-            <p class="notice notice-error" {{if eq .ErrorField "number"}}id="number-error"{{end}} role="alert">{{.Error}}</p>
+            <p class="notice notice-error" role="alert">{{.Error}}</p>
             {{if not .Organizations}}<a class="button button-secondary setup-link" href="/settings">前往云效设置</a>{{end}}
           {{else if not .Organizations}}
             <p class="notice notice-warning" role="status">这个令牌没有可选的云效组织。</p>
@@ -155,7 +137,31 @@
           {{end}}
         </div>
       {{end}}
+      </div>
     </main>
+  {{else if eq .Screen "settings"}}
+    <main class="workspace" id="main-content" tabindex="-1">
+      <div class="page-heading">
+        <h1>云效设置</h1>
+        <p class="page-description">保存个人访问令牌后，选择要查询的组织。</p>
+      </div>
+      <section class="content-section settings-section">
+        <form class="settings-form" action="/settings" method="post">
+          {{if and .Error (not .ErrorField)}}<div class="notice notice-error" role="alert">{{.Error}}</div>{{end}}
+          <label class="field-label" for="token">个人访问令牌{{if not .Configured}} <span aria-hidden="true">*</span>{{end}}</label>
+          <p class="field-hint" id="token-hint">{{if .Configured}}留空继续使用已保存的令牌。{{else}}令牌需要组织只读权限，才能读取可选组织。{{end}}</p>
+          <div class="password-wrap">
+            <input class="text-input {{if eq .ErrorField "token"}}input-error{{end}}" id="token" name="token" type="password" autocomplete="new-password" aria-describedby="token-hint token-error" {{if eq .ErrorField "token"}}aria-invalid="true"{{end}} {{if not .Configured}}required{{end}}>
+            <button class="reveal-button" type="button" data-toggle-password="token" data-password-name="令牌" aria-label="显示令牌" hidden>显示</button>
+          </div>
+          <span class="field-error" id="token-error" aria-live="polite">{{if eq .ErrorField "token"}}{{.Error}}{{end}}</span>
+          <div class="form-actions"><button class="button button-primary" type="submit">保存并选择组织 <span aria-hidden="true">→</span></button></div>
+        </form>
+
+      </section>
+    </main>
+  {{else if eq .Screen "merge-requests"}}
+    {{template "merge-requests" .}}
   {{end}}
 {{end}}
 </body>

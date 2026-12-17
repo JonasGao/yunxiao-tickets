@@ -1,0 +1,216 @@
+{{define "merge-requests"}}
+<main class="workspace mr-workspace" id="main-content" tabindex="-1">
+  {{if .MR.BackURL}}<a class="mr-back" href="{{.MR.BackURL}}" data-loading-target="mr-detail" data-loading-message="正在返回合并请求列表…">返回合并请求列表</a>{{end}}
+  {{if .MR.Detail}}
+    {{template "merge-request-detail" .}}
+  {{else}}
+    <div class="page-heading"><h1>合并请求</h1></div>
+    {{if and .Configured (not .MR.BackURL) .Organizations}}
+      <section class="filter-panel mr-filters" id="mr-filters" aria-label="筛选合并请求">
+        <form method="get" action="/merge-requests" data-auto-submit data-loading-target="mr-filters" data-loading-message="正在加载仓库…">
+          {{if and .MR.LookupID (not .MR.RepositoryID)}}<input type="hidden" name="id" value="{{.MR.LookupID}}">{{end}}
+          <label class="field-label" for="mr-org">云效组织</label>
+          <select class="text-input" id="mr-org" name="org" required>
+            <option value="" disabled {{if not .OrgID}}selected{{end}}>请选择组织</option>
+            {{range .Organizations}}<option value="{{.ID}}" {{if eq .ID $.OrgID}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          <noscript><button class="button button-secondary" type="submit">选择组织</button></noscript>
+        </form>
+        <form method="get" action="/merge-requests" data-auto-submit data-loading-target="mr-results" data-loading-message="正在加载合并请求…">
+          <input type="hidden" name="org" value="{{.OrgID}}">
+          {{if and .MR.LookupID (not .MR.RepositoryID)}}<input type="hidden" name="id" value="{{.MR.LookupID}}">{{end}}
+          <label class="field-label" for="mr-repo">代码仓库</label>
+          <select class="text-input" id="mr-repo" name="repo" data-searchable-select="搜索仓库名称或路径" required {{if not .MR.Repositories}}disabled{{end}}>
+            <option value="" disabled {{if not .MR.RepositoryID}}selected{{end}}>{{if .OrgID}}请选择仓库{{else}}请先选组织{{end}}</option>
+            {{range .MR.Repositories}}<option value="{{.ID}}" data-search="{{.Path}}" {{if eq .ID $.MR.RepositoryID}}selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          {{if .MR.Repositories}}<noscript><button class="button button-secondary" type="submit">选择仓库</button></noscript>{{end}}
+        </form>
+        {{if .MR.RepositoryID}}
+          <form method="get" action="/merge-requests" data-auto-submit data-loading-target="mr-results" data-loading-message="正在筛选合并请求…">
+            <input type="hidden" name="org" value="{{.OrgID}}">
+            <input type="hidden" name="repo" value="{{.MR.RepositoryID}}">
+            <label class="field-label" for="mr-status">状态</label>
+            <select class="text-input" id="mr-status" name="state">
+              {{range .MR.States}}<option value="{{.Value}}" {{if eq .Value $.MR.State}}selected{{end}}>{{.Label}}</option>{{end}}
+            </select>
+            <noscript><button class="button button-secondary" type="submit">筛选状态</button></noscript>
+          </form>
+        {{end}}
+        <form class="mr-id-form" method="get" action="/merge-requests" data-loading-target="mr-results" data-loading-message="正在打开合并请求…">
+          {{if .OrgID}}<input type="hidden" name="org" value="{{.OrgID}}">{{end}}
+          {{if .MR.RepositoryID}}<input type="hidden" name="repo" value="{{.MR.RepositoryID}}">{{end}}
+          {{if .MR.State}}<input type="hidden" name="state" value="{{.MR.State}}">{{end}}
+          {{if gt .MR.Page 1}}<input type="hidden" name="page" value="{{.MR.Page}}">{{end}}
+          <label class="field-label" for="mr-id">MR ID</label>
+          <input class="text-input {{if eq .ErrorField "mr-id"}}input-error{{end}}" id="mr-id" name="id" value="{{.MR.LookupID}}" placeholder="输入编号或全局 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="mr-id-hint{{if eq .ErrorField "mr-id"}} mr-id-error{{end}}" {{if eq .ErrorField "mr-id"}}aria-invalid="true"{{end}} required>
+          <button class="button button-primary" type="submit">打开详情</button>
+          <p class="mr-muted mr-id-hint" id="mr-id-hint">{{if .MR.RepositoryID}}支持当前仓库的编号（如 !123）或云效全局 ID。{{else}}库内编号（如 !123）需先选仓库。全局 ID 可直接查找。{{end}}</p>
+        </form>
+      </section>
+    {{end}}
+    <div class="loading-results" id="mr-results">
+    {{if .Error}}
+      <p class="notice notice-error" {{if eq .ErrorField "mr-id"}}id="mr-id-error"{{end}} role="alert">{{.Error}}</p>
+    {{else if not .Configured}}
+      <p class="notice notice-warning" role="status">请先配置云效个人访问令牌。</p>
+      <a class="button button-primary setup-link" href="/settings">前往云效设置</a>
+    {{else if not .Organizations}}
+      <p class="notice notice-warning" role="status">此令牌没有可访问的云效组织。</p>
+    {{else if not .OrgID}}
+      <p class="mr-empty">选择组织和仓库后即可查看合并请求。</p>
+    {{else if not .MR.Repositories}}
+      <p class="mr-empty">此组织没有可访问的代码仓库。</p>
+    {{else if not .MR.RepositoryID}}
+      <p class="mr-empty">请选择要查看的代码仓库。</p>
+    {{else}}
+      <section class="content-section" aria-label="合并请求列表">
+        {{if .MR.Requests}}
+          <ul class="mr-list" role="list">
+            {{range $index, $request := .MR.Requests}}
+              <li>
+                <a class="mr-row-link" href="{{$request.URL}}" aria-labelledby="mr-title-{{$index}}" aria-describedby="mr-status-{{$index}}" data-loading-target="mr-results" data-loading-message="正在打开合并请求…">
+                  <div class="mr-row-heading">
+                    <h2 id="mr-title-{{$index}}"><span class="mr-number">!{{.Number}}</span> {{.Title}}</h2>
+                    <span class="ticket-status mr-state" id="mr-status-{{$index}}" data-state="{{.State}}">{{.StateLabel}}</span>
+                  </div>
+                  <div class="mr-row-meta">
+                    {{if .Author}}<span>{{.Author}}</span>{{end}}
+                    {{if or .SourceBranch .TargetBranch}}{{template "merge-request-branches" .}}{{end}}
+                    {{if .Updated}}<span>更新于 {{.Updated}}</span>{{end}}
+                  </div>
+                </a>
+              </li>
+            {{end}}
+          </ul>
+        {{else}}
+          <p class="mr-empty">没有符合条件的合并请求。</p>
+        {{end}}
+        {{if or .MR.PreviousURL .MR.NextURL}}
+          <nav class="mr-pagination" aria-label="合并请求分页">
+            {{if .MR.PreviousURL}}<a href="{{.MR.PreviousURL}}" data-loading-target="mr-results" data-loading-message="正在加载上一页…">上一页</a>{{end}}
+            <span>第 {{.MR.Page}} 页</span>
+            {{if .MR.NextURL}}<a href="{{.MR.NextURL}}" data-loading-target="mr-results" data-loading-message="正在加载下一页…">下一页</a>{{end}}
+          </nav>
+        {{end}}
+      </section>
+    {{end}}
+    </div>
+  {{end}}
+</main>
+{{end}}
+
+{{define "merge-request-branches"}}
+  <span class="mr-branches"><code>{{.SourceBranch}}</code><span aria-hidden="true">→</span><span class="sr-only">合并到</span><code>{{.TargetBranch}}</code></span>
+{{end}}
+
+{{define "merge-request-detail"}}
+  {{$detail := .MR.Detail}}
+  <header class="page-heading mr-detail-heading">
+    <h1><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</h1>
+    <div class="mr-row-meta">
+      <span class="ticket-status mr-state" data-state="{{$detail.State}}">{{$detail.StateLabel}}</span>
+      {{if $detail.Author}}<span>{{$detail.Author}}</span>{{end}}
+      {{if or $detail.SourceBranch $detail.TargetBranch}}{{template "merge-request-branches" $detail}}{{end}}
+    </div>
+    <nav class="mr-detail-links" aria-label="合并请求详情">
+      <a href="#mr-discussion">查看评论</a>
+      {{if $detail.WebURL}}<a href="{{$detail.WebURL}}" rel="noreferrer">在云效打开</a>{{end}}
+    </nav>
+  </header>
+  {{if .Error}}<p class="notice notice-error" role="alert"><span>{{.Error}} <a href="{{$detail.URL}}" data-loading-target="mr-detail" data-loading-message="正在重新加载详情…">重新加载详情</a></span></p>{{end}}
+  {{if .MR.Notice}}<p class="notice notice-success" role="status">{{.MR.Notice}}</p>{{end}}
+  <div class="content-section mr-detail-layout" id="mr-detail">
+    {{if or $detail.Open $detail.Branch}}
+    <aside class="mr-actions" aria-label="合并请求操作">
+      {{if $detail.Open}}
+        <section class="mr-section mr-review" id="mr-review-panel" aria-labelledby="mr-review">
+          <h2 id="mr-review">评审</h2>
+          <form class="mr-review-actions" method="post" action="{{$detail.ReviewURL}}" data-loading-target="mr-review-panel" data-loading-message="正在提交评审…">
+            <button class="button button-secondary" name="decision" value="pass">通过评审</button>
+            <button class="button button-secondary mr-reject" name="decision" value="reject">拒绝评审</button>
+          </form>
+        </section>
+        <section class="mr-section" id="mr-merge-panel" aria-labelledby="mr-merge">
+          <h2 id="mr-merge">合并</h2>
+          <p class="mr-muted" id="mr-fast-forward-status" role="status">{{$detail.FastForwardStatus}}</p>
+          <form class="mr-merge-form" method="post" action="{{$detail.MergeURL}}" data-loading-target="mr-merge-panel" data-loading-message="正在合并…">
+            <label class="field-label" for="merge-method">合并方式</label>
+            <select class="text-input" id="merge-method" name="method" aria-describedby="mr-fast-forward-status{{if $detail.MergeHint}} mr-merge-block{{end}}" required>
+              <option value="" disabled selected>请选择合并方式</option>
+              {{range $detail.MergeMethods}}<option value="{{.Value}}"{{if or $detail.MergeHint (and (eq .Value "ff-only") (not $detail.CanFastForward))}} disabled{{end}}>{{.Label}}</option>{{end}}
+            </select>
+            <label class="mr-delete-branch">
+              <input type="checkbox" name="removeSourceBranch" value="true"{{if $detail.MergeHint}} disabled{{end}}>
+              <span>合并后删除源分支</span>
+            </label>
+            {{if $detail.MergeHint}}<p class="notice notice-warning" id="mr-merge-block">{{$detail.MergeHint}}</p>{{end}}
+            <button class="button button-primary" type="submit"{{if $detail.MergeHint}} disabled{{end}}>确认合并</button>
+          </form>
+        </section>
+      {{end}}
+      {{with $detail.Branch}}
+        <section class="mr-section" id="mr-source-panel" aria-labelledby="mr-source">
+          <h2 id="mr-source">源分支</h2>
+          {{if $detail.SourceBranch}}<p class="mr-source-name"><code>{{$detail.SourceBranch}}</code></p>{{end}}
+          {{if .Repository}}<p class="mr-muted">{{.Repository}}</p>{{end}}
+          {{if .DeleteURL}}
+            <details class="mr-delete-source">
+              <summary class="button button-secondary mr-reject"><span>删除源分支</span><span class="mr-cancel-delete">取消删除</span></summary>
+              <form method="post" action="{{.DeleteURL}}" data-loading-target="mr-source-panel" data-loading-message="正在删除源分支…">
+                <input type="hidden" name="head" value="{{.Head}}">
+                <button class="button button-danger" type="submit">确认删除</button>
+              </form>
+            </details>
+          {{else if ne $.Error .Message}}
+            <p class="mr-source-message mr-muted" role="status">{{.Message}}</p>
+          {{end}}
+        </section>
+      {{end}}
+    </aside>
+    {{end}}
+    <div class="mr-content">
+      <section class="mr-section" aria-labelledby="mr-description">
+        <h2 id="mr-description">描述</h2>
+        {{if $detail.Description}}<div class="prose">{{$detail.Description}}</div>{{else}}<p class="mr-muted">暂无描述。</p>{{end}}
+      </section>
+      <section class="mr-section" aria-labelledby="mr-discussion">
+        <h2 id="mr-discussion" tabindex="-1">评论与回复</h2>
+        {{if $detail.CommentError}}
+          <p class="notice notice-error" role="alert">{{$detail.CommentError}}</p>
+        {{end}}
+        {{if $detail.Comments}}
+          {{template "merge-request-comments" $detail.Comments}}
+        {{else if not $detail.CommentError}}
+          <p class="mr-muted">暂无评论。</p>
+        {{end}}
+      </section>
+    </div>
+    <aside class="mr-information" aria-label="合并请求信息">
+      {{if $detail.Reviewers}}
+        <section class="mr-section" aria-labelledby="mr-reviewers">
+          <h2 id="mr-reviewers">评审意见</h2>
+          <ul class="mr-reviewers">{{range $detail.Reviewers}}<li><span>{{.Name}}</span><span>{{.Opinion}}</span></li>{{end}}</ul>
+        </section>
+      {{end}}
+      <section class="mr-section" aria-labelledby="mr-overview">
+        <h2 id="mr-overview">详细信息</h2>
+        <dl class="mr-fields">
+          {{range $detail.Fields}}{{if .Value}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}{{end}}
+        </dl>
+      </section>
+    </aside>
+  </div>
+{{end}}
+
+{{define "merge-request-comments"}}
+  <ol class="mr-comments" role="list">
+    {{range .}}
+      <li>
+        <div class="mr-comment-meta"><strong>{{.Author}}</strong>{{if .Created}}<span>{{.Created}}</span>{{end}}{{if .Context}}<span>{{.Context}}</span>{{end}}</div>
+        <div class="prose">{{.Content}}</div>
+        {{if .Replies}}{{template "merge-request-comments" .Replies}}{{end}}
+      </li>
+    {{end}}
+  </ol>
+{{end}}

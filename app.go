@@ -36,6 +36,7 @@ type pageData struct {
 	Error         string
 	ErrorField    string
 	Ticket        *ticketView
+	MR            mergeRequestsPage
 }
 
 func newApplication(password string, secure bool, store *settingsStore, yx *yunxiaoClient) *application {
@@ -45,6 +46,11 @@ func newApplication(password string, secure bool, store *settingsStore, yx *yunx
 func (a *application) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", a.requireLogin(a.search))
+	mux.HandleFunc("GET /merge-requests", a.requireLogin(a.mergeRequests))
+	mux.HandleFunc("GET /merge-requests/{number}", a.requireLogin(a.mergeRequestDetail))
+	mux.HandleFunc("POST /merge-requests/{number}/review", a.requireLogin(a.reviewMergeRequest))
+	mux.HandleFunc("POST /merge-requests/{number}/merge", a.requireLogin(a.mergeSelectedRequest))
+	mux.HandleFunc("POST /merge-requests/{number}/delete-branch", a.requireLogin(a.deleteMergeRequestBranch))
 	mux.HandleFunc("GET /login", a.loginPage)
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.requireLogin(a.logout))
