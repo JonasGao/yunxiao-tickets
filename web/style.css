@@ -409,7 +409,6 @@ h1 { font-size: 1.75rem; line-height: 1.25; }
 .prose { overflow-wrap: anywhere; line-height: 1.7; }
 .prose :where(p, ul, ol, blockquote, pre, table, h1, h2, h3, h4, h5, h6) { margin: 0 0 .65rem; }
 .prose :where(h1, h2, h3, h4, h5, h6) { font-size: var(--text-section); letter-spacing: 0; }
-.prose p { max-inline-size: 75ch; }
 .prose > :last-child { margin-bottom: 0; }
 .prose blockquote { padding-left: .8rem; border-left: 3px solid #a7c9b8; color: var(--muted); }
 .prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
@@ -564,7 +563,6 @@ h1 { font-size: 1.75rem; line-height: 1.25; }
 .mr-comment-empty { padding-block: .65rem; }
 .mr-comments > li { padding: .65rem 0; }
 .mr-comments > li:not([hidden]) ~ li:not([hidden]) { border-top: 1px solid var(--border); }
-.mr-comment-content .prose p { max-inline-size: none; }
 .mr-comment-meta { margin: 0 0 .45rem; }
 .mr-comment-meta strong { color: var(--text); font-size: var(--text-body); }
 .mr-comments .mr-comments { margin-top: .65rem; padding-left: .85rem; border-left: 1px solid var(--border); }
