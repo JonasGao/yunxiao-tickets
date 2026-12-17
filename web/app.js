@@ -1,3 +1,70 @@
+const widthSettingKey = "yunxiao-tickets.workspace-width";
+const widthSelect = document.getElementById("workspace-width");
+let workspaceWidth = "full";
+
+function restoreWorkspaceWidth() {
+  try {
+    workspaceWidth = localStorage.getItem(widthSettingKey) === "centered" ? "centered" : "full";
+  } catch {
+    // The current page can still change width when browser storage is unavailable.
+  }
+  applyWorkspaceWidth();
+}
+
+function applyWorkspaceWidth() {
+  document.documentElement.dataset.workspaceWidth = workspaceWidth;
+  if (widthSelect) widthSelect.value = workspaceWidth;
+}
+
+restoreWorkspaceWidth();
+window.addEventListener("pageshow", restoreWorkspaceWidth);
+window.addEventListener("storage", (event) => {
+  if (event.key === widthSettingKey || event.key === null) restoreWorkspaceWidth();
+});
+if (widthSelect) {
+  widthSelect.closest("[data-display-settings]").hidden = false;
+  widthSelect.addEventListener("change", () => {
+    workspaceWidth = widthSelect.value;
+    applyWorkspaceWidth();
+    try {
+      localStorage.setItem(widthSettingKey, workspaceWidth);
+    } catch {
+      // The selected width is already applied to the current page.
+    }
+  });
+}
+
+const commentFilter = document.getElementById("mr-comment-status");
+if (commentFilter) {
+  const discussion = commentFilter.closest("[data-discussion]");
+  const comments = discussion.querySelector(".mr-comments");
+  const empty = discussion.querySelector("[data-comment-empty]");
+
+  function filterCommentList(list, resolution) {
+    let hasMatches = false;
+    for (const comment of list.children) {
+      const matches = resolution === "all" || comment.dataset.resolution === resolution;
+      const content = comment.querySelector(":scope > .mr-comment-content");
+      const replies = comment.querySelector(":scope > .mr-comments");
+      const hasMatchingReplies = replies ? filterCommentList(replies, resolution) : false;
+      content.hidden = !matches;
+      comment.hidden = !matches && !hasMatchingReplies;
+      if (!comment.hidden) hasMatches = true;
+    }
+    list.hidden = !hasMatches;
+    return hasMatches;
+  }
+
+  function filterComments() {
+    empty.hidden = filterCommentList(comments, commentFilter.value);
+  }
+
+  commentFilter.closest(".mr-comment-filter").hidden = false;
+  commentFilter.addEventListener("change", filterComments);
+  window.addEventListener("pageshow", filterComments);
+  filterComments();
+}
+
 for (const button of document.querySelectorAll("[data-toggle-password]")) {
   const input = document.getElementById(button.dataset.togglePassword);
   button.hidden = false;

@@ -69,7 +69,11 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 				fmt.Fprint(w, `[{"comment_biz_id":"reply-2","parent_comment_biz_id":"root","content":"补充回复"}]`)
 				return
 			}
-			fmt.Fprint(w, `[{"comment_biz_id":"root","content":"<p>根评论</p><script>window.bad = true</script>","author":{"name":"苏宁"},"comment_time":"2026-12-16T12:00:00Z","filePath":"billing.go","line_number":42,"child_comments_list":[{"comment_biz_id":"reply-1","content":"第一条回复"},"reply-2"]},{"comment_biz_id":"draft","state":"DRAFT","content":"不应显示的草稿"}]`)
+			fmt.Fprint(w, `[
+				{"comment_biz_id":"root","resolved":true,"content":"<p>根评论</p><script>window.bad = true</script>","author":{"name":"苏宁"},"comment_time":"2026-12-16T12:00:00Z","filePath":"billing.go","line_number":42,"child_comments_list":[{"comment_biz_id":"reply-1","resolved":false,"content":"第一条回复"},"reply-2"]},
+				{"comment_biz_id":"unknown","content":"状态缺失的评论"},
+				{"comment_biz_id":"draft","state":"DRAFT","content":"不应显示的草稿"}
+			]`)
 		case "POST " + detailPath + "/review":
 			var request struct{ ReviewOpinion string }
 			if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
@@ -167,6 +171,18 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 	for _, want := range []string{"<strong>结算规则</strong>", "根评论", "第一条回复", "补充回复", "billing.go:42", "2026-12-16 12:00:00 UTC", "已通过", "当前支持快进合并", "合并后删除源分支", `value="ff-only">Fast-forward-only 合并`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail missing %q", want)
+		}
+	}
+	for _, check := range []struct {
+		badge string
+		count int
+	}{
+		{`data-status="resolved">已解决</span>`, 2},
+		{`data-status="unresolved">未解决</span>`, 1},
+		{`data-status="unknown">状态未知</span>`, 1},
+	} {
+		if count := strings.Count(body, check.badge); count != check.count {
+			t.Errorf("detail has %d occurrences of %q, want %d", count, check.badge, check.count)
 		}
 	}
 	if strings.Contains(body, "window.bad") || strings.Contains(body, "不应显示的草稿") {

@@ -44,7 +44,7 @@
         <a {{if eq .Screen "settings"}}aria-current="page"{{end}} href="/settings">云效设置</a>
       </nav>
       <div class="topbar-actions">
-        <span class="connection-status {{if .Configured}}is-online{{end}}"><span class="signal" aria-hidden="true"></span>{{if .Configured}}已配置{{else}}待配置{{end}}</span>
+        <span class="status-badge connection-status" data-status="{{if .Configured}}configured{{else}}pending{{end}}">{{if .Configured}}已配置{{else}}待配置{{end}}</span>
         <form action="/logout" method="post"><button class="icon-button logout-button" type="submit" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m8-7h6a2 2 0 012 2v10a2 2 0 01-2 2h-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
       </div>
     </div>
@@ -90,7 +90,7 @@
             <h2 id="ticket-title">{{.Ticket.Title}}</h2>
           </div>
           <div class="ticket-actions">
-            {{if .Ticket.Status}}<div class="ticket-status"><span class="status-dot"></span>{{.Ticket.Status}}</div>{{end}}
+            {{if .Ticket.Status}}<span class="status-badge">{{.Ticket.Status}}</span>{{end}}
             <button class="button button-secondary copy-button" type="button" data-copy-number="{{.Ticket.Number}}" hidden><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="11" height="12" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v10a2 2 0 002 2h2" stroke="currentColor" stroke-width="1.6"/></svg><span>复制编号</span></button>
           </div>
         </header>
@@ -157,7 +157,14 @@
           <span class="field-error" id="token-error" aria-live="polite">{{if eq .ErrorField "token"}}{{.Error}}{{end}}</span>
           <div class="form-actions"><button class="button button-primary" type="submit">保存并选择组织 <span aria-hidden="true">→</span></button></div>
         </form>
-
+      </section>
+      <section class="content-section settings-section" aria-labelledby="display-settings" data-display-settings hidden>
+        <h2 id="display-settings">显示设置</h2>
+        <label class="field-label" for="workspace-width">页面宽度</label>
+        <select class="text-input" id="workspace-width">
+          <option value="full">全宽</option>
+          <option value="centered">居中</option>
+        </select>
       </section>
     </main>
   {{else if eq .Screen "merge-requests"}}
@@ -175,7 +182,7 @@
     <ul class="relation-list">
       {{range .Items}}
       <li>
-        <div class="relation-meta"><span>{{if .Number}}{{.Number}}{{else}}{{.ID}}{{end}}</span>{{if .Status}}<span class="relation-status">{{.Status}}</span>{{end}}</div>
+        <div class="relation-meta"><span>{{if .Number}}{{.Number}}{{else}}{{.ID}}{{end}}</span>{{if .Status}}<span class="status-badge">{{.Status}}</span>{{end}}</div>
         <p class="relation-title">{{.Title}}</p>
         {{if .Assignee}}<p class="relation-assignee">负责人 · {{.Assignee}}</p>{{end}}
       </li>

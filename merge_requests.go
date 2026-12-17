@@ -78,14 +78,16 @@ type mergeRequestBranchView struct {
 type mrReviewerView struct {
 	Name    string
 	Opinion string
+	State   string
 }
 
 type mrCommentView struct {
-	Author  string
-	Created string
-	Context string
-	Content template.HTML
-	Replies []*mrCommentView
+	Author     string
+	Created    string
+	Context    string
+	Content    template.HTML
+	Resolution string
+	Replies    []*mrCommentView
 }
 
 type mrSelection struct {
@@ -211,18 +213,18 @@ func makeMergeRequestView(detail codeupRequestDetail, selection mrSelection, num
 		},
 	}
 	for _, reviewer := range detail.Reviewers {
-		opinion := "待评审"
+		opinion, state := "待评审", "pending"
 		switch reviewer.Opinion {
 		case "PASS":
-			opinion = "已通过"
+			opinion, state = "已通过", "passed"
 		case "NOT_PASS":
-			opinion = "不通过"
+			opinion, state = "不通过", "rejected"
 		default:
 			if reviewer.HasReviewed {
-				opinion = "已评审"
+				opinion, state = "已评审", "reviewed"
 			}
 		}
-		view.Reviewers = append(view.Reviewers, mrReviewerView{Name: firstNonEmpty(reviewer.displayName(), "未知评审人"), Opinion: opinion})
+		view.Reviewers = append(view.Reviewers, mrReviewerView{Name: firstNonEmpty(reviewer.displayName(), "未知评审人"), Opinion: opinion, State: state})
 	}
 	view.MergeHint = mrMergeBlock(detail)
 	switch {

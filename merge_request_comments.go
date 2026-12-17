@@ -15,6 +15,7 @@ type codeupComment struct {
 	RootID   string            `json:"root_comment_biz_id"`
 	Content  string            `json:"content"`
 	State    string            `json:"state"`
+	Resolved *bool             `json:"resolved"`
 	Deleted  bool              `json:"is_deleted"`
 	Author   codeupUser        `json:"author"`
 	Created  json.RawMessage   `json:"comment_time"`
@@ -83,6 +84,12 @@ func makeMRComments(comments []codeupComment) ([]*mrCommentView, []string) {
 		} else if entry.parentID == "" {
 			entry.parentID = parentID
 		}
+		if comment.Resolved != nil {
+			entry.view.Resolution = "unresolved"
+			if *comment.Resolved {
+				entry.view.Resolution = "resolved"
+			}
+		}
 		for _, raw := range comment.Children {
 			var value string
 			if json.Unmarshal(raw, &value) == nil {
@@ -130,5 +137,13 @@ func makeMRComments(comments []codeupComment) ([]*mrCommentView, []string) {
 		}
 	}
 	slices.Sort(missingReplies)
+	inheritCommentResolution(roots, "unknown")
 	return roots, missingReplies
+}
+
+func inheritCommentResolution(comments []*mrCommentView, inherited string) {
+	for _, comment := range comments {
+		comment.Resolution = firstNonEmpty(comment.Resolution, inherited)
+		inheritCommentResolution(comment.Replies, comment.Resolution)
+	}
 }

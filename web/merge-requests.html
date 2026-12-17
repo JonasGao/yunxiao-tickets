@@ -72,7 +72,7 @@
                 <a class="mr-row-link" href="{{$request.URL}}" aria-labelledby="mr-title-{{$index}}" aria-describedby="mr-status-{{$index}}" data-loading-target="mr-results" data-loading-message="正在打开合并请求…">
                   <div class="mr-row-heading">
                     <h2 id="mr-title-{{$index}}"><span class="mr-number">!{{.Number}}</span> {{.Title}}</h2>
-                    <span class="ticket-status mr-state" id="mr-status-{{$index}}" data-state="{{.State}}">{{.StateLabel}}</span>
+                    <span class="status-badge" id="mr-status-{{$index}}" data-status="{{.State}}">{{.StateLabel}}</span>
                   </div>
                   <div class="mr-row-meta">
                     {{if .Author}}<span>{{.Author}}</span>{{end}}
@@ -109,7 +109,7 @@
   <header class="page-heading mr-detail-heading">
     <h1><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</h1>
     <div class="mr-row-meta">
-      <span class="ticket-status mr-state" data-state="{{$detail.State}}">{{$detail.StateLabel}}</span>
+      <span class="status-badge" data-status="{{$detail.State}}">{{$detail.StateLabel}}</span>
       {{if $detail.Author}}<span>{{$detail.Author}}</span>{{end}}
       {{if or $detail.SourceBranch $detail.TargetBranch}}{{template "merge-request-branches" $detail}}{{end}}
     </div>
@@ -174,13 +174,26 @@
         <h2 id="mr-description">描述</h2>
         {{if $detail.Description}}<div class="prose">{{$detail.Description}}</div>{{else}}<p class="mr-muted">暂无描述。</p>{{end}}
       </section>
-      <section class="mr-section" aria-labelledby="mr-discussion">
-        <h2 id="mr-discussion" tabindex="-1">评论与回复</h2>
+      <section class="mr-section" aria-labelledby="mr-discussion" data-discussion>
+        <div class="mr-discussion-header">
+          <h2 id="mr-discussion" tabindex="-1">评论与回复</h2>
+          {{if $detail.Comments}}
+            <div class="mr-comment-filter" hidden>
+              <label class="field-label" for="mr-comment-status">评论状态</label>
+              <select class="text-input" id="mr-comment-status">
+                <option value="all">全部</option>
+                <option value="unresolved">未解决</option>
+                <option value="resolved">已解决</option>
+              </select>
+            </div>
+          {{end}}
+        </div>
         {{if $detail.CommentError}}
           <p class="notice notice-error" role="alert">{{$detail.CommentError}}</p>
         {{end}}
         {{if $detail.Comments}}
           {{template "merge-request-comments" $detail.Comments}}
+          <p class="mr-muted mr-comment-empty" role="status" data-comment-empty hidden>没有符合此状态的评论或回复。</p>
         {{else if not $detail.CommentError}}
           <p class="mr-muted">暂无评论。</p>
         {{end}}
@@ -190,7 +203,7 @@
       {{if $detail.Reviewers}}
         <section class="mr-section" aria-labelledby="mr-reviewers">
           <h2 id="mr-reviewers">评审意见</h2>
-          <ul class="mr-reviewers">{{range $detail.Reviewers}}<li><span>{{.Name}}</span><span>{{.Opinion}}</span></li>{{end}}</ul>
+          <ul class="mr-reviewers">{{range $detail.Reviewers}}<li><span>{{.Name}}</span><span class="status-badge" data-status="{{.State}}">{{.Opinion}}</span></li>{{end}}</ul>
         </section>
       {{end}}
       <section class="mr-section" aria-labelledby="mr-overview">
@@ -206,9 +219,15 @@
 {{define "merge-request-comments"}}
   <ol class="mr-comments" role="list">
     {{range .}}
-      <li>
-        <div class="mr-comment-meta"><strong>{{.Author}}</strong>{{if .Created}}<span>{{.Created}}</span>{{end}}{{if .Context}}<span>{{.Context}}</span>{{end}}</div>
-        <div class="prose">{{.Content}}</div>
+      <li class="mr-comment" data-resolution="{{.Resolution}}">
+        <div class="mr-comment-content">
+          <div class="mr-comment-meta">
+            <strong>{{.Author}}</strong>
+            <span class="status-badge" data-status="{{.Resolution}}">{{if eq .Resolution "resolved"}}已解决{{else if eq .Resolution "unresolved"}}未解决{{else}}状态未知{{end}}</span>
+            {{if .Created}}<span>{{.Created}}</span>{{end}}{{if .Context}}<span>{{.Context}}</span>{{end}}
+          </div>
+          <div class="prose">{{.Content}}</div>
+        </div>
         {{if .Replies}}{{template "merge-request-comments" .Replies}}{{end}}
       </li>
     {{end}}
