@@ -1,5 +1,5 @@
 {{define "merge-requests"}}
-<main class="workspace mr-workspace" id="main-content" tabindex="-1">
+<main class="workspace mr-workspace{{if .MR.Detail}} mr-detail-page{{end}}" id="main-content" tabindex="-1">
   {{if .MR.BackURL}}<a class="mr-back" href="{{.MR.BackURL}}" data-loading-target="mr-detail" data-loading-message="正在返回合并请求列表…">返回合并请求列表</a>{{end}}
   {{if .MR.Detail}}
     {{template "merge-request-detail" .}}
@@ -120,10 +120,12 @@
 
 {{define "merge-request-detail"}}
   {{$detail := .MR.Detail}}
-  <header class="page-heading mr-detail-heading">
-    <h1><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</h1>
+  <header class="mr-titlebar" aria-labelledby="mr-title">
+    <h1 id="mr-title"><a href="#main-content" title="返回页首"><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</a></h1>
+    <span class="status-badge" data-status="{{$detail.State}}">{{$detail.StateLabel}}</span>
+  </header>
+  <div class="page-heading mr-detail-meta">
     <div class="mr-row-meta">
-      <span class="status-badge" data-status="{{$detail.State}}">{{$detail.StateLabel}}</span>
       {{if $detail.Author}}<span>{{$detail.Author}}</span>{{end}}
       {{if or $detail.SourceBranch $detail.TargetBranch}}{{template "merge-request-branches" $detail}}{{end}}
     </div>
@@ -131,76 +133,32 @@
       <a href="#mr-discussion">查看评论</a>
       {{if $detail.WebURL}}<a href="{{$detail.WebURL}}" rel="noreferrer">在云效打开</a>{{end}}
     </nav>
-  </header>
+  </div>
   {{if .Error}}<p class="notice notice-error" role="alert"><span>{{.Error}} <a href="{{$detail.URL}}" data-loading-target="mr-detail" data-loading-message="正在重新加载详情…">重新加载详情</a></span></p>{{end}}
   {{if .MR.Notice}}<p class="notice notice-success" role="status">{{.MR.Notice}}</p>{{end}}
-  <div class="content-section mr-detail-layout" id="mr-detail">
-    {{if or $detail.Open $detail.Branch}}
-    <aside class="mr-actions" aria-label="合并请求操作">
-      {{if $detail.Open}}
-        <section class="mr-section mr-review" id="mr-review-panel" aria-labelledby="mr-review">
-          <h2 id="mr-review">评审</h2>
-          <form class="mr-review-actions" method="post" action="{{$detail.ReviewURL}}" data-loading-target="mr-review-panel" data-loading-message="正在提交评审…">
-            <button class="button button-secondary" name="decision" value="pass">通过评审</button>
-            <button class="button button-secondary mr-reject" name="decision" value="reject">拒绝评审</button>
-          </form>
-        </section>
-        <section class="mr-section" id="mr-merge-panel" aria-labelledby="mr-merge">
-          <h2 id="mr-merge">合并</h2>
-          <p class="mr-muted" id="mr-fast-forward-status" role="status">{{$detail.FastForwardStatus}}</p>
-          <form class="mr-merge-form" method="post" action="{{$detail.MergeURL}}" data-loading-target="mr-merge-panel" data-loading-message="正在合并…">
-            <label class="field-label" for="merge-method">合并方式</label>
-            <select class="text-input" id="merge-method" name="method" aria-describedby="mr-fast-forward-status{{if $detail.MergeHint}} mr-merge-block{{end}}" required>
-              <option value="" disabled selected>请选择合并方式</option>
-              {{range $detail.MergeMethods}}<option value="{{.Value}}"{{if or $detail.MergeHint (and (eq .Value "ff-only") (not $detail.CanFastForward))}} disabled{{end}}>{{.Label}}</option>{{end}}
-            </select>
-            <label class="mr-delete-branch">
-              <input type="checkbox" name="removeSourceBranch" value="true"{{if $detail.MergeHint}} disabled{{end}}>
-              <span>合并后删除源分支</span>
-            </label>
-            {{if $detail.MergeHint}}<p class="notice notice-warning" id="mr-merge-block">{{$detail.MergeHint}}</p>{{end}}
-            <button class="button button-primary" type="submit"{{if $detail.MergeHint}} disabled{{end}}>确认合并</button>
-          </form>
-        </section>
-      {{end}}
-      {{with $detail.Branch}}
-        <section class="mr-section" id="mr-source-panel" aria-labelledby="mr-source">
-          <h2 id="mr-source">源分支</h2>
-          {{if $detail.SourceBranch}}<p class="mr-source-name"><code>{{$detail.SourceBranch}}</code></p>{{end}}
-          {{if .Repository}}<p class="mr-muted">{{.Repository}}</p>{{end}}
-          {{if .DeleteURL}}
-            <details class="mr-delete-source">
-              <summary class="button button-secondary mr-reject"><span>删除源分支</span><span class="mr-cancel-delete">取消删除</span></summary>
-              <form method="post" action="{{.DeleteURL}}" data-loading-target="mr-source-panel" data-loading-message="正在删除源分支…">
-                <input type="hidden" name="head" value="{{.Head}}">
-                <button class="button button-danger" type="submit">确认删除</button>
-              </form>
-            </details>
-          {{else if ne $.Error .Message}}
-            <p class="mr-source-message mr-muted" role="status">{{.Message}}</p>
-          {{end}}
-        </section>
-      {{end}}
-    </aside>
-    {{end}}
-    <div class="mr-content">
+  <div class="mr-mobile-overview"></div>
+  <div class="mr-detail-layout" id="mr-detail">
+    <div class="mr-content content-section">
       <section class="mr-section" aria-labelledby="mr-description">
-        <h2 id="mr-description">描述</h2>
+        <h2 id="mr-description" tabindex="-1">描述</h2>
         {{if $detail.Description}}<div class="prose">{{$detail.Description}}</div>{{else}}<p class="mr-muted">暂无描述。</p>{{end}}
       </section>
       <section class="mr-section" aria-labelledby="mr-discussion" data-discussion>
         <div class="mr-discussion-header">
           <h2 id="mr-discussion" tabindex="-1">评论与回复</h2>
-          {{if $detail.Comments}}
-            <div class="mr-comment-filter" hidden>
-              <label class="field-label" for="mr-comment-status">评论状态</label>
-              <select class="text-input" id="mr-comment-status">
-                <option value="all">全部</option>
-                <option value="unresolved">未解决</option>
-                <option value="resolved">已解决</option>
-              </select>
-            </div>
-          {{end}}
+          <div class="mr-discussion-controls">
+            {{if $detail.Comments}}
+              <div class="mr-comment-filter" hidden>
+                <label class="field-label" for="mr-comment-status">评论状态</label>
+                <select class="text-input" id="mr-comment-status">
+                  <option value="all">全部</option>
+                  <option value="unresolved">未解决</option>
+                  <option value="resolved">已解决</option>
+                </select>
+              </div>
+            {{end}}
+            <a class="mr-mobile-return" href="#main-content">回页首</a>
+          </div>
         </div>
         {{if $detail.CommentError}}
           <p class="notice notice-error" role="alert">{{$detail.CommentError}}</p>
@@ -211,23 +169,119 @@
         {{else if not $detail.CommentError}}
           <p class="mr-muted">暂无评论。</p>
         {{end}}
+        <a class="mr-discussion-return" href="#main-content">返回页首</a>
       </section>
     </div>
-    <aside class="mr-information" aria-label="合并请求信息">
-      {{if $detail.Reviewers}}
-        <section class="mr-section" aria-labelledby="mr-reviewers">
-          <h2 id="mr-reviewers">评审意见</h2>
-          <ul class="mr-reviewers">{{range $detail.Reviewers}}<li><span>{{.Name}}</span><span class="status-badge" data-status="{{.State}}">{{.Opinion}}</span></li>{{end}}</ul>
+    <aside class="mr-sidebar" aria-label="合并请求侧栏">
+      <nav class="mr-page-nav content-section" aria-label="页内导航">
+        <p>本页导航</p>
+        <a href="#main-content" aria-current="location">页首</a>
+        <a href="#mr-description">描述</a>
+        <a href="#mr-versions">版本</a>
+        <a href="#mr-discussion">评论</a>
+      </nav>
+      {{template "merge-request-versions" $detail}}
+      <div class="content-section mr-sidebar-details">
+        {{if or $detail.Open $detail.Branch}}
+        <section class="mr-actions" aria-label="合并请求操作">
+          {{if $detail.Open}}
+            <section class="mr-section mr-review" id="mr-review-panel" aria-labelledby="mr-review">
+              <h2 id="mr-review">评审</h2>
+              <form class="mr-review-actions" method="post" action="{{$detail.ReviewURL}}" data-loading-target="mr-review-panel" data-loading-message="正在提交评审…">
+                <button class="button button-secondary" name="decision" value="pass">通过评审</button>
+                <button class="button button-secondary mr-reject" name="decision" value="reject">拒绝评审</button>
+              </form>
+            </section>
+            <section class="mr-section" id="mr-merge-panel" aria-labelledby="mr-merge">
+              <h2 id="mr-merge">合并</h2>
+              <p class="mr-muted" id="mr-fast-forward-status" role="status">{{$detail.FastForwardStatus}}</p>
+              <form class="mr-merge-form" method="post" action="{{$detail.MergeURL}}" data-loading-target="mr-merge-panel" data-loading-message="正在合并…">
+                <label class="field-label" for="merge-method">合并方式</label>
+                <select class="text-input" id="merge-method" name="method" aria-describedby="mr-fast-forward-status{{if $detail.MergeHint}} mr-merge-block{{end}}" required>
+                  <option value="" disabled selected>请选择合并方式</option>
+                  {{range $detail.MergeMethods}}<option value="{{.Value}}"{{if or $detail.MergeHint (and (eq .Value "ff-only") (not $detail.CanFastForward))}} disabled{{end}}>{{.Label}}</option>{{end}}
+                </select>
+                <label class="mr-delete-branch">
+                  <input type="checkbox" name="removeSourceBranch" value="true"{{if $detail.MergeHint}} disabled{{end}}>
+                  <span>合并后删除源分支</span>
+                </label>
+                {{if $detail.MergeHint}}<p class="notice notice-warning" id="mr-merge-block">{{$detail.MergeHint}}</p>{{end}}
+                <button class="button button-primary" type="submit"{{if $detail.MergeHint}} disabled{{end}}>确认合并</button>
+              </form>
+            </section>
+          {{end}}
+          {{with $detail.Branch}}
+            <section class="mr-section" id="mr-source-panel" aria-labelledby="mr-source">
+              <h2 id="mr-source">源分支</h2>
+              {{if $detail.SourceBranch}}<p class="mr-source-name"><code>{{$detail.SourceBranch}}</code></p>{{end}}
+              {{if .Repository}}<p class="mr-muted">{{.Repository}}</p>{{end}}
+              {{if .DeleteURL}}
+                <details class="mr-delete-source">
+                  <summary class="button button-secondary mr-reject"><span>删除源分支</span><span class="mr-cancel-delete">取消删除</span></summary>
+                  <form method="post" action="{{.DeleteURL}}" data-loading-target="mr-source-panel" data-loading-message="正在删除源分支…">
+                    <input type="hidden" name="head" value="{{.Head}}">
+                    <button class="button button-danger" type="submit">确认删除</button>
+                  </form>
+                </details>
+              {{else if ne $.Error .Message}}
+                <p class="mr-source-message mr-muted" role="status">{{.Message}}</p>
+              {{end}}
+            </section>
+          {{end}}
         </section>
-      {{end}}
-      <section class="mr-section" aria-labelledby="mr-overview">
-        <h2 id="mr-overview">详细信息</h2>
-        <dl class="mr-fields">
-          {{range $detail.Fields}}{{if .Value}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}{{end}}
-        </dl>
-      </section>
+        {{end}}
+        <section class="mr-information" aria-label="合并请求信息">
+          {{if $detail.Reviewers}}
+            <section class="mr-section" aria-labelledby="mr-reviewers">
+              <h2 id="mr-reviewers">评审意见</h2>
+              <ul class="mr-reviewers">{{range $detail.Reviewers}}<li><span>{{.Name}}</span><span class="status-badge" data-status="{{.State}}">{{.Opinion}}</span></li>{{end}}</ul>
+            </section>
+          {{end}}
+          <section class="mr-section" aria-labelledby="mr-overview">
+            <h2 id="mr-overview">详细信息</h2>
+            <dl class="mr-fields">
+              {{range $detail.Fields}}{{if .Value}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}{{end}}
+            </dl>
+          </section>
+        </section>
+      </div>
     </aside>
   </div>
+{{end}}
+
+{{define "merge-request-versions"}}
+  <section class="mr-section mr-versions content-section" id="mr-versions" aria-labelledby="mr-versions-title" tabindex="-1">
+    <div class="mr-versions-heading">
+      <h2 id="mr-versions-title">版本记录</h2>
+      {{if not .VersionError}}<span>共 {{len .Versions}} 个源分支版本</span>{{end}}
+    </div>
+    {{if .VersionError}}
+      <p class="notice notice-error" role="status">{{.VersionError}}</p>
+    {{else if .Versions}}
+      {{with index .Versions 0}}
+        <div class="mr-latest-version">
+          <span class="status-badge">最新</span>
+          <strong>{{.Name}}</strong>
+          {{if .ShortID}}<code title="{{.CommitID}}">{{.ShortID}}</code>{{end}}
+          {{if .Created}}<span class="mr-version-time">{{.Created}}</span>{{end}}
+        </div>
+      {{end}}
+      <details class="mr-version-history">
+        <summary><span>查看全部版本</span><span>收起版本历史</span></summary>
+        <ol class="mr-version-list" role="list" aria-label="版本历史">
+          {{range .Versions}}
+            <li>
+              <strong>{{.Name}}</strong>
+              {{if .ShortID}}<code title="{{.CommitID}}">{{.ShortID}}</code>{{end}}
+              {{if .Created}}<span class="mr-version-time">{{.Created}}</span>{{end}}
+            </li>
+          {{end}}
+        </ol>
+      </details>
+    {{else}}
+      <p class="mr-muted">暂无版本记录。</p>
+    {{end}}
+  </section>
 {{end}}
 
 {{define "merge-request-comments"}}

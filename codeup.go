@@ -66,6 +66,15 @@ type codeupRequestDetail struct {
 	UnresolvedComment int              `json:"unResolvedCommentCount"`
 }
 
+type codeupPatchSet struct {
+	Number   int64           `json:"versionNo"`
+	Name     string          `json:"patchSetName"`
+	Type     string          `json:"relatedMergeItemType"`
+	ShortID  string          `json:"shortId"`
+	CommitID string          `json:"commitId"`
+	Created  json.RawMessage `json:"createTime"`
+}
+
 type codeupBranch struct {
 	Name          string `json:"name"`
 	DefaultBranch bool   `json:"defaultBranch"`
@@ -153,6 +162,12 @@ func (c *yunxiaoClient) codeupRequestDetail(ctx context.Context, token string, s
 		err = errors.New("Codeup detail does not match the requested merge request")
 	}
 	return detail, err
+}
+
+func (c *yunxiaoClient) codeupPatchSets(ctx context.Context, token string, selection mrSelection, number string) ([]codeupPatchSet, error) {
+	var patches []codeupPatchSet
+	_, err := c.request(ctx, http.MethodGet, codeupMRPath(selection, number)+"/diffs/patches", token, nil, &patches)
+	return patches, err
 }
 
 func (c *yunxiaoClient) codeupRequestByBizID(ctx context.Context, token, org, id string) (codeupRequestInfo, error) {

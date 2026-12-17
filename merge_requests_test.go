@@ -25,6 +25,7 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 	fastForward.Store("true")
 	var requirementsPass atomic.Bool
 	requirementsPass.Store(true)
+	var versionsForbidden atomic.Bool
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("x-yunxiao-token") != fixtureToken {
 			t.Error("missing token on upstream request")
@@ -58,6 +59,16 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 			}
 		case "GET " + detailPath:
 			fmt.Fprintf(w, `{"localId":7,"projectId":42,"title":"完善结算逻辑","status":"TO_BE_MERGED","description":"**结算规则**\n\n<script>window.bad = true</script>","author":{"name":"林舟"},"reviewers":[{"name":"苏宁","reviewOpinionStatus":"PASS"}],"sourceBranch":"feature/billing","targetBranch":"main","supportMergeFastForwardOnly":%s,"allRequirementsPass":%t,"conflictCheckStatus":"NO_CONFLICT","webUrl":"https://codeup.aliyun.com/example/merge_requests/7"}`, fastForward.Load(), requirementsPass.Load())
+		case "GET " + detailPath + "/diffs/patches":
+			if versionsForbidden.Load() {
+				http.Error(w, "missing permission", http.StatusForbidden)
+				return
+			}
+			fmt.Fprint(w, `[
+				{"versionNo":1,"patchSetName":"版本1","relatedMergeItemType":"MERGE_SOURCE","commitId":"aaaaaaaaaaaaaaaa"},
+				{"versionNo":99,"patchSetName":"目标基线","relatedMergeItemType":"MERGE_TARGET","shortId":"bbbbbbbb"},
+				{"versionNo":3,"patchSetName":"版本3","relatedMergeItemType":"MERGE_SOURCE","shortId":"cccccccc","commitId":"cccccccccccccccc","createTime":"2026-12-16T13:00:00Z"}
+			]`)
 		case "GET " + orgPath + "/changeRequests/" + bizID,
 			"GET " + orgPath + "/changeRequests/unknown-id", "GET " + otherOrg + "/changeRequests/unknown-id":
 			http.NotFound(w, r)
@@ -65,6 +76,8 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 			fmt.Fprint(w, `{"projectId":99,"localId":8}`)
 		case "GET " + otherOrg + "/repositories/99/changeRequests/8":
 			fmt.Fprint(w, `{"projectId":99,"localId":8,"title":"全局 ID 对应的合并请求","status":"UNDER_REVIEW"}`)
+		case "GET " + otherOrg + "/repositories/99/changeRequests/8/diffs/patches":
+			fmt.Fprint(w, `[{"patchSetName":"Base","relatedMergeItemType":"MERGE_TARGET"}]`)
 		case "POST " + otherOrg + "/repositories/99/changeRequests/8/comments/list":
 			fmt.Fprint(w, `[]`)
 		case "POST " + detailPath + "/comments/list":
@@ -172,7 +185,8 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 			t.Fatalf("open by global ID returned HTTP %d and location %s", opened.Code, location)
 		}
 		result := request(http.MethodGet, location, nil, origin)
-		if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), "全局 ID 对应的合并请求") {
+		if result.Code != http.StatusOK || !strings.Contains(result.Body.String(), "全局 ID 对应的合并请求") ||
+			!strings.Contains(result.Body.String(), "暂无版本记录。") {
 			t.Fatalf("global ID detail returned HTTP %d", result.Code)
 		}
 	}
@@ -218,6 +232,20 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 	if strings.Contains(body, "重新检查快进合并") {
 		t.Error("detail still requires a manual fast-forward check")
 	}
+	for _, want := range []string{"共 2 个源分支版本", "版本3", "cccccccc", "2026-12-16 13:00:00 UTC", "版本1", "aaaaaaaa", `href="#mr-versions"`, `href="#main-content"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("version area missing %q", want)
+		}
+	}
+	if strings.Contains(body, "目标基线") || strings.Index(body, "版本3") > strings.Index(body, "版本1") {
+		t.Error("source versions should be newest first and exclude target versions")
+	}
+	versionsForbidden.Store(true)
+	unavailable := request(http.MethodGet, detail+filter, nil, origin)
+	if unavailable.Code != http.StatusOK || !strings.Contains(unavailable.Body.String(), "无法读取版本记录") || !strings.Contains(unavailable.Body.String(), "根评论") {
+		t.Fatal("a version API failure should leave the detail and comments available")
+	}
+	versionsForbidden.Store(false)
 	checkAction := func(route string, form url.Values, want upstreamAction) {
 		t.Helper()
 		res := request(http.MethodPost, detail+route+filter, form, origin)
@@ -292,6 +320,8 @@ func TestMergeRequestSourceBranchDeletion(t *testing.T) {
 			}
 			fmt.Fprintf(w, `{"projectId":42,"localId":7,"status":%q,"sourceProjectId":99,"sourceBranch":"feature/billing","targetProjectId":42,"targetBranch":"feature/billing"}`, status)
 		case "POST " + mrPath + "/comments/list":
+			fmt.Fprint(w, `[]`)
+		case "GET " + mrPath + "/diffs/patches":
 			fmt.Fprint(w, `[]`)
 		case "GET " + branchPath:
 			if state == "missing" {

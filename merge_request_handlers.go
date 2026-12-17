@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -276,6 +277,15 @@ func (a *application) serveMergeRequest(w http.ResponseWriter, r *http.Request, 
 			return
 		}
 	}
+	var versionLoad sync.WaitGroup
+	versionLoad.Go(func() {
+		patches, err := a.yx.codeupPatchSets(ctx, token, selection, number)
+		if err != nil {
+			_, data.MR.Detail.VersionError = codeupFailure(err, "版本记录", false)
+			return
+		}
+		data.MR.Detail.Versions = makeMRVersions(patches)
+	})
 	comments, err := a.yx.codeupComments(ctx, token, selection, number, nil)
 	if err != nil {
 		_, data.MR.Detail.CommentError = codeupFailure(err, "评论与回复", false)
@@ -291,6 +301,7 @@ func (a *application) serveMergeRequest(w http.ResponseWriter, r *http.Request, 
 			data.MR.Detail.CommentError = "云效未返回部分回复的正文，可在云效查看完整讨论。"
 		}
 	}
+	versionLoad.Wait()
 	render(w, status, data)
 }
 

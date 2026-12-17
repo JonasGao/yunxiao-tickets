@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"html/template"
 	"net/url"
 	"regexp"
@@ -61,6 +62,8 @@ type mergeRequestView struct {
 	Open              bool
 	Description       template.HTML
 	Fields            []field
+	Versions          []mrVersionView
+	VersionError      string
 	Comments          []*mrCommentView
 	CommentError      string
 	ReviewURL         string
@@ -84,6 +87,33 @@ type mrReviewerView struct {
 	Name    string
 	Opinion string
 	State   string
+}
+
+type mrVersionView struct {
+	Number   int64
+	Name     string
+	ShortID  string
+	CommitID string
+	Created  string
+}
+
+func makeMRVersions(patches []codeupPatchSet) []mrVersionView {
+	var versions []mrVersionView
+	for _, patch := range patches {
+		if patch.Type != "MERGE_SOURCE" {
+			continue
+		}
+		name := patch.Name
+		if name == "" {
+			name = "版本 " + strconv.FormatInt(patch.Number, 10)
+		}
+		shortID := firstNonEmpty(patch.ShortID, patch.CommitID[:min(len(patch.CommitID), 8)])
+		versions = append(versions, mrVersionView{
+			Number: patch.Number, Name: name, ShortID: shortID, CommitID: patch.CommitID, Created: displayTime(patch.Created),
+		})
+	}
+	slices.SortStableFunc(versions, func(a, b mrVersionView) int { return cmp.Compare(b.Number, a.Number) })
+	return versions
 }
 
 type mrCommentView struct {
