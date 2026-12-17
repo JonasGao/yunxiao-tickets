@@ -160,11 +160,22 @@
       </section>
       <section class="content-section settings-section" aria-labelledby="display-settings" data-display-settings hidden>
         <h2 id="display-settings">显示设置</h2>
-        <label class="field-label" for="workspace-width">页面宽度</label>
-        <select class="text-input" id="workspace-width">
-          <option value="full">全宽</option>
-          <option value="centered">居中</option>
-        </select>
+        <div class="display-controls">
+          <div>
+            <label class="field-label" for="workspace-width">页面宽度</label>
+            <select class="text-input" id="workspace-width">
+              <option value="full">全宽</option>
+              <option value="centered">居中</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label" for="interface-font">界面字体</label>
+            <select class="text-input" id="interface-font">
+              <option value="sans-serif">Sans Serif（无衬线）</option>
+              <option value="serif">Serif（衬线）</option>
+            </select>
+          </div>
+        </div>
       </section>
     </main>
   {{else if eq .Screen "merge-requests"}}

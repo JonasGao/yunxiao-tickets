@@ -1,38 +1,47 @@
-const widthSettingKey = "yunxiao-tickets.workspace-width";
-const widthSelect = document.getElementById("workspace-width");
-let workspaceWidth = "full";
+const displayPreferences = [
+  { name: "workspace-width", defaultValue: "full", alternateValue: "centered" },
+  { name: "interface-font", defaultValue: "sans-serif", alternateValue: "serif" },
+];
 
-function restoreWorkspaceWidth() {
-  try {
-    workspaceWidth = localStorage.getItem(widthSettingKey) === "centered" ? "centered" : "full";
-  } catch {
-    // The current page can still change width when browser storage is unavailable.
+for (const { name, defaultValue, alternateValue } of displayPreferences) {
+  const storageKey = `yunxiao-tickets.${name}`;
+  const control = document.getElementById(name);
+  let value = defaultValue;
+
+  function applyPreference() {
+    document.documentElement.setAttribute(`data-${name}`, value);
+    if (control) control.value = value;
   }
-  applyWorkspaceWidth();
-}
 
-function applyWorkspaceWidth() {
-  document.documentElement.dataset.workspaceWidth = workspaceWidth;
-  if (widthSelect) widthSelect.value = workspaceWidth;
-}
-
-restoreWorkspaceWidth();
-window.addEventListener("pageshow", restoreWorkspaceWidth);
-window.addEventListener("storage", (event) => {
-  if (event.key === widthSettingKey || event.key === null) restoreWorkspaceWidth();
-});
-if (widthSelect) {
-  widthSelect.closest("[data-display-settings]").hidden = false;
-  widthSelect.addEventListener("change", () => {
-    workspaceWidth = widthSelect.value;
-    applyWorkspaceWidth();
+  function restorePreference() {
     try {
-      localStorage.setItem(widthSettingKey, workspaceWidth);
+      value = localStorage.getItem(storageKey) === alternateValue ? alternateValue : defaultValue;
     } catch {
-      // The selected width is already applied to the current page.
+      // Keep the current selection in memory when browser storage is unavailable.
     }
+    applyPreference();
+  }
+
+  restorePreference();
+  window.addEventListener("pageshow", restorePreference);
+  window.addEventListener("storage", (event) => {
+    if (event.key === storageKey || event.key === null) restorePreference();
   });
+  if (control) {
+    control.addEventListener("change", () => {
+      value = control.value === alternateValue ? alternateValue : defaultValue;
+      applyPreference();
+      try {
+        localStorage.setItem(storageKey, value);
+      } catch {
+        // The selected preference is already applied to the current page.
+      }
+    });
+  }
 }
+
+const displaySettings = document.querySelector("[data-display-settings]");
+if (displaySettings) displaySettings.hidden = false;
 
 const detailPage = document.querySelector(".mr-detail-page");
 if (detailPage) {
