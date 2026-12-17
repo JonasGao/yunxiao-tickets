@@ -52,6 +52,12 @@ if (detailPage) {
     if (narrow.matches) mobileOverview.append(nav, versions);
     else sidebar.prepend(nav, versions);
     measureStickyRegions();
+    const hash = location.hash;
+    if (hash && Array.from(nav.querySelectorAll("a")).some(link => link.hash === hash)) {
+      requestAnimationFrame(() => {
+        if (location.hash === hash) document.getElementById(hash.slice(1)).scrollIntoView();
+      });
+    }
   }
 
   function markCurrentSection() {
@@ -64,10 +70,6 @@ if (detailPage) {
 
   placeOverview();
   markCurrentSection();
-  const initialTarget = nav.querySelector('[aria-current="location"]');
-  if (location.hash && initialTarget) {
-    requestAnimationFrame(() => document.getElementById(initialTarget.hash.slice(1)).scrollIntoView());
-  }
   narrow.addEventListener("change", placeOverview);
   window.addEventListener("hashchange", markCurrentSection);
   if (typeof ResizeObserver !== "undefined") {
