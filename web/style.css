@@ -1,5 +1,5 @@
 :root {
-  font: 100%/1.55 "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font: 100%/1.55 system-ui;
   color: var(--text);
   background: var(--canvas);
   --text: #172b2a;
