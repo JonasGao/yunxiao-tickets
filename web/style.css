@@ -1,5 +1,5 @@
 :root {
-  font: 100%/1.55 system-ui;
+  font: 100%/1.55 sans-serif;
   color: var(--text);
   background: var(--canvas);
   --text: #172b2a;
