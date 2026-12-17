@@ -30,17 +30,31 @@
           <form method="get" action="/merge-requests" data-auto-submit data-loading-target="mr-results" data-loading-message="正在筛选合并请求…">
             <input type="hidden" name="org" value="{{.OrgID}}">
             <input type="hidden" name="repo" value="{{.MR.RepositoryID}}">
+            {{if .MR.AuthorID}}<input type="hidden" name="author" value="{{.MR.AuthorID}}">{{end}}
             <label class="field-label" for="mr-status">状态</label>
             <select class="text-input" id="mr-status" name="state">
               {{range .MR.States}}<option value="{{.Value}}" {{if eq .Value $.MR.State}}selected{{end}}>{{.Label}}</option>{{end}}
             </select>
             <noscript><button class="button button-secondary" type="submit">筛选状态</button></noscript>
           </form>
+          <form method="get" action="/merge-requests" data-auto-submit data-loading-target="mr-results" data-loading-message="正在按创建人筛选…">
+            <input type="hidden" name="org" value="{{.OrgID}}">
+            <input type="hidden" name="repo" value="{{.MR.RepositoryID}}">
+            {{if .MR.State}}<input type="hidden" name="state" value="{{.MR.State}}">{{end}}
+            <label class="field-label" for="mr-author">创建人</label>
+            <select class="text-input" id="mr-author" name="author" data-searchable-select="搜索创建人" {{if not .MR.Authors}}disabled{{end}}>
+              <option value="" {{if not .MR.AuthorID}}selected{{end}}>全部创建人</option>
+              {{range .MR.Authors}}<option value="{{.Value}}" data-search="{{.Value}}" {{if eq .Value $.MR.AuthorID}}selected{{end}}>{{.Label}}</option>{{end}}
+            </select>
+            {{if .MR.Authors}}<noscript><button class="button button-secondary" type="submit">筛选创建人</button></noscript>{{end}}
+          </form>
+          {{if .MR.AuthorNotice}}<p class="mr-author-notice" role="status">{{.MR.AuthorNotice}}</p>{{end}}
         {{end}}
         <form class="mr-id-form" method="get" action="/merge-requests" data-loading-target="mr-results" data-loading-message="正在打开合并请求…">
           {{if .OrgID}}<input type="hidden" name="org" value="{{.OrgID}}">{{end}}
           {{if .MR.RepositoryID}}<input type="hidden" name="repo" value="{{.MR.RepositoryID}}">{{end}}
           {{if .MR.State}}<input type="hidden" name="state" value="{{.MR.State}}">{{end}}
+          {{if .MR.AuthorID}}<input type="hidden" name="author" value="{{.MR.AuthorID}}">{{end}}
           {{if gt .MR.Page 1}}<input type="hidden" name="page" value="{{.MR.Page}}">{{end}}
           <label class="field-label" for="mr-id">MR ID</label>
           <input class="text-input {{if eq .ErrorField "mr-id"}}input-error{{end}}" id="mr-id" name="id" value="{{.MR.LookupID}}" placeholder="输入编号或全局 ID" maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="mr-id-hint{{if eq .ErrorField "mr-id"}} mr-id-error{{end}}" {{if eq .ErrorField "mr-id"}}aria-invalid="true"{{end}} required>

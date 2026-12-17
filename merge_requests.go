@@ -4,7 +4,9 @@ import (
 	"html/template"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
+	"strings"
 )
 
 const mergeRequestsPath = "/merge-requests"
@@ -28,6 +30,9 @@ type mergeRequestsPage struct {
 	RepositoryID string
 	State        string
 	States       []mrOption
+	AuthorID     string
+	Authors      []mrOption
+	AuthorNotice string
 	Page         int
 	PreviousURL  string
 	NextURL      string
@@ -91,16 +96,20 @@ type mrCommentView struct {
 }
 
 type mrSelection struct {
-	org   string
-	repo  string
-	state string
-	page  int
+	org    string
+	repo   string
+	state  string
+	author string
+	page   int
 }
 
 func (s mrSelection) url(suffix string, result string) string {
 	query := url.Values{"org": {s.org}, "repo": {s.repo}}
 	if s.state != "" {
 		query.Set("state", s.state)
+	}
+	if s.author != "" {
+		query.Set("author", s.author)
 	}
 	if s.page > 1 {
 		query.Set("page", strconv.Itoa(s.page))
@@ -112,11 +121,14 @@ func (s mrSelection) url(suffix string, result string) string {
 }
 
 func parseMRSelection(query url.Values) (mrSelection, bool) {
-	selection := mrSelection{org: query.Get("org"), repo: query.Get("repo"), state: query.Get("state"), page: 1}
+	selection := mrSelection{org: query.Get("org"), repo: query.Get("repo"), state: query.Get("state"), author: query.Get("author"), page: 1}
 	if selection.org != "" && !codeupIDPattern.MatchString(selection.org) {
 		return selection, false
 	}
 	if selection.repo != "" && (selection.org == "" || !positiveMRID(selection.repo)) {
+		return selection, false
+	}
+	if selection.author != "" && (selection.repo == "" || !codeupIDPattern.MatchString(selection.author)) {
 		return selection, false
 	}
 	if page := query.Get("page"); page != "" {
@@ -132,6 +144,34 @@ func parseMRSelection(query url.Values) (mrSelection, bool) {
 		}
 	}
 	return selection, false
+}
+
+func mrAuthorOptions(history []codeupUser, requests []codeupRequestSummary, selection mrSelection) []mrOption {
+	names := make(map[string]string)
+	for _, author := range history {
+		names[author.UserID] = author.displayName()
+	}
+	for _, request := range requests {
+		if strconv.FormatInt(request.ProjectID, 10) == selection.repo && codeupIDPattern.MatchString(request.Author.UserID) {
+			names[request.Author.UserID] = request.Author.displayName()
+		}
+	}
+	if selection.author != "" && names[selection.author] == "" {
+		names[selection.author] = selection.author
+	}
+	nameCounts := make(map[string]int)
+	for _, name := range names {
+		nameCounts[name]++
+	}
+	options := make([]mrOption, 0, len(names))
+	for id, name := range names {
+		if nameCounts[name] > 1 {
+			name += "（" + id + "）"
+		}
+		options = append(options, mrOption{Value: id, Label: name})
+	}
+	slices.SortFunc(options, func(a, b mrOption) int { return strings.Compare(a.Label, b.Label) })
+	return options
 }
 
 func positiveMRID(id string) bool {

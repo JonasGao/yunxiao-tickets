@@ -39,8 +39,9 @@ func (e upstreamError) Error() string {
 }
 
 type yunxiaoClient struct {
-	endpoint string
-	http     *http.Client
+	endpoint  string
+	http      *http.Client
+	mrAuthors mrAuthorCache
 }
 
 func newYunxiaoClient(endpoint string) *yunxiaoClient {

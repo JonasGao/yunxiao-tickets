@@ -22,7 +22,7 @@ func (a *application) mergeRequests(w http.ResponseWriter, r *http.Request) {
 	selection, valid := parseMRSelection(query)
 	data.MR.LookupID = strings.TrimSpace(query.Get("id"))
 	if !valid {
-		data.Error = "组织、仓库、状态或页码无效，请重新选择。"
+		data.Error = "组织、仓库、状态、创建人或页码无效，请重新选择。"
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
@@ -96,17 +96,32 @@ func (a *application) mergeRequests(w http.ResponseWriter, r *http.Request) {
 	}
 	data.MR.States = mrStates
 	data.MR.State = selection.state
+	data.MR.AuthorID = selection.author
+	data.MR.Authors = mrAuthorOptions(nil, nil, selection)
 	data.MR.Page = selection.page
 	if status != http.StatusOK {
 		render(w, status, data)
 		return
 	}
 	requests, next, err := a.yx.codeupRequests(ctx, token, selection)
-	if err != nil {
+	var upstream upstreamError
+	unknownAuthor := selection.author != "" && errors.As(err, &upstream) && upstream.Status == http.StatusNotFound
+	if err != nil && !unknownAuthor {
 		status, message := codeupFailure(err, "合并请求列表", false)
 		data.Error = message
 		render(w, status, data)
 		return
+	}
+	authors, authorErr := a.yx.codeupAuthors(ctx, token, selection, requests, next)
+	data.MR.Authors = mrAuthorOptions(authors, requests, selection)
+	if authorErr != nil {
+		data.MR.AuthorNotice = "暂未能读取全部创建人，可刷新重试。"
+		if unknownAuthor {
+			status, message := codeupFailure(err, "合并请求列表", false)
+			data.Error = message
+			render(w, status, data)
+			return
+		}
 	}
 	for _, request := range requests {
 		if request.LocalID > 0 && strconv.FormatInt(request.ProjectID, 10) == selection.repo {

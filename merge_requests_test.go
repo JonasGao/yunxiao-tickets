@@ -38,11 +38,24 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 			fmt.Fprint(w, `[{"id":42,"name":"project","nameWithNamespace":"团队 / 工程"}]`)
 		case "GET " + orgPath + "/changeRequests":
 			query := r.URL.Query()
-			if query.Get("projectIds") != "42" || query.Get("state") != "opened" || query.Get("page") != "2" {
+			if query.Get("projectIds") != "42" {
 				t.Errorf("unexpected list query %v", query)
 			}
-			w.Header().Set("x-next-page", "3")
-			fmt.Fprint(w, `[{"localId":7,"projectId":42,"title":"完善结算逻辑","state":"UNDER_REVIEW","author":{"name":"林舟"},"sourceBranch":"feature/billing","targetBranch":"main"}]`)
+			switch {
+			case query.Get("authorIds") == "" && query.Get("state") == "" && query.Get("page") == "1":
+				w.Header().Set("x-next-page", "2")
+				fmt.Fprint(w, `[{"localId":9,"projectId":42,"author":{"name":"苏宁","userId":"author-new"}}]`)
+			case query.Get("authorIds") == "" && query.Get("state") == "" && query.Get("page") == "2":
+				fmt.Fprint(w, `[{"localId":7,"projectId":42,"author":{"name":"林舟","userId":"author-billing"}},{"localId":5,"projectId":42,"author":{"name":"徐言","userId":"author-older"}}]`)
+			case query.Get("authorIds") == "author-billing" && query.Get("state") == "opened" && query.Get("page") == "2":
+				w.Header().Set("x-next-page", "3")
+				fmt.Fprint(w, `[{"localId":7,"projectId":42,"title":"完善结算逻辑","state":"UNDER_REVIEW","author":{"name":"林舟","userId":"author-billing"},"sourceBranch":"feature/billing","targetBranch":"main"}]`)
+			case query.Get("authorIds") == "no-longer-present":
+				http.NotFound(w, r)
+			default:
+				t.Errorf("unexpected list query %v", query)
+				http.Error(w, "unexpected query", http.StatusBadRequest)
+			}
 		case "GET " + detailPath:
 			fmt.Fprintf(w, `{"localId":7,"projectId":42,"title":"完善结算逻辑","status":"TO_BE_MERGED","description":"**结算规则**\n\n<script>window.bad = true</script>","author":{"name":"林舟"},"reviewers":[{"name":"苏宁","reviewOpinionStatus":"PASS"}],"sourceBranch":"feature/billing","targetBranch":"main","supportMergeFastForwardOnly":%s,"allRequirementsPass":%t,"conflictCheckStatus":"NO_CONFLICT","webUrl":"https://codeup.aliyun.com/example/merge_requests/7"}`, fastForward.Load(), requirementsPass.Load())
 		case "GET " + orgPath + "/changeRequests/" + bizID,
@@ -124,17 +137,31 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 		handler.ServeHTTP(result, req)
 		return result
 	}
-	const filter = "?org=org-test&repo=42&state=opened&page=2"
+	const filter = "?org=org-test&repo=42&state=opened&author=author-billing&page=2"
 	const detail = mergeRequestsPath + "/7"
 	list := request(http.MethodGet, mergeRequestsPath+filter, nil, origin)
 	if list.Code != http.StatusOK || !strings.Contains(list.Body.String(), "完善结算逻辑") || !strings.Contains(list.Body.String(), "下一页") {
 		t.Fatalf("list returned %d, expected merge request and pagination", list.Code)
 	}
+	for _, want := range []string{
+		`value="author-billing" data-search="author-billing" selected>林舟`,
+		`value="author-older" data-search="author-older" >徐言`,
+		`name="author" value="author-billing"`,
+		`/merge-requests?author=author-billing&amp;org=org-test&amp;page=3&amp;repo=42&amp;state=opened`,
+	} {
+		if !strings.Contains(list.Body.String(), want) {
+			t.Errorf("list missing %q", want)
+		}
+	}
+	empty := request(http.MethodGet, mergeRequestsPath+"?org=org-test&repo=42&author=no-longer-present", nil, origin)
+	if empty.Code != http.StatusOK || !strings.Contains(empty.Body.String(), "没有符合条件的合并请求。") {
+		t.Fatalf("unknown author returned HTTP %d, expected empty results", empty.Code)
+	}
 	for _, id := range []string{"7", "!7"} {
 		opened := request(http.MethodGet, mergeRequestsPath+filter+"&id="+url.QueryEscape(id), nil, origin)
 		location, err := url.Parse(opened.Header().Get("Location"))
 		if opened.Code != http.StatusSeeOther || err != nil || location.Path != detail ||
-			location.Query().Get("repo") != "42" || location.Query().Get("page") != "2" {
+			location.Query().Get("repo") != "42" || location.Query().Get("page") != "2" || location.Query().Get("author") != "author-billing" {
 			t.Fatalf("open %q returned HTTP %d and location %s", id, opened.Code, opened.Header().Get("Location"))
 		}
 	}
@@ -168,7 +195,7 @@ func TestMergeRequestListDetailAndActions(t *testing.T) {
 		t.Fatalf("detail returned %d: %s", item.Code, item.Body.String())
 	}
 	body := item.Body.String()
-	for _, want := range []string{"<strong>结算规则</strong>", "根评论", "第一条回复", "补充回复", "billing.go:42", "2026-12-16 12:00:00 UTC", "已通过", "当前支持快进合并", "合并后删除源分支", `value="ff-only">Fast-forward-only 合并`} {
+	for _, want := range []string{"<strong>结算规则</strong>", "根评论", "第一条回复", "补充回复", "billing.go:42", "2026-12-16 12:00:00 UTC", "已通过", "当前支持快进合并", "合并后删除源分支", `value="ff-only">Fast-forward-only 合并`, `/merge-requests?author=author-billing&amp;org=org-test&amp;page=2&amp;repo=42&amp;state=opened`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail missing %q", want)
 		}

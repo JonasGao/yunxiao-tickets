@@ -138,6 +138,9 @@ func (c *yunxiaoClient) codeupRequests(ctx context.Context, token string, select
 	if selection.state != "" {
 		query.Set("state", selection.state)
 	}
+	if selection.author != "" {
+		query.Set("authorIds", selection.author)
+	}
 	var requests []codeupRequestSummary
 	headers, err := c.request(ctx, http.MethodGet, codeupOrgPath(selection.org)+"/changeRequests?"+query.Encode(), token, nil, &requests)
 	return requests, hasNextPage(headers, len(requests), selection.page), err

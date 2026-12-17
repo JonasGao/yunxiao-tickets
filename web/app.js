@@ -174,14 +174,15 @@ function enableSearchableSelect(select) {
     filter();
     popup.hidden = false;
     input.setAttribute("aria-expanded", "true");
-    if (select.value) highlight(matches.findIndex(match => match.option.value === select.value));
+    highlight(matches.findIndex(match => match.option.selected));
   }
 
   function close() {
     highlight(-1);
     popup.hidden = true;
     input.setAttribute("aria-expanded", "false");
-    input.value = select.value ? select.selectedOptions[0].textContent : "";
+    const selected = select.selectedOptions[0];
+    input.value = selected && !selected.disabled ? selected.textContent : "";
   }
 
   function commit(option) {
