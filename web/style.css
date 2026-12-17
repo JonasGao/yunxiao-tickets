@@ -564,6 +564,7 @@ h1 { font-size: 1.75rem; line-height: 1.25; }
 .mr-comment-empty { padding-block: .65rem; }
 .mr-comments > li { padding: .65rem 0; }
 .mr-comments > li:not([hidden]) ~ li:not([hidden]) { border-top: 1px solid var(--border); }
+.mr-comment-content .prose p { max-inline-size: none; }
 .mr-comment-meta { margin: 0 0 .45rem; }
 .mr-comment-meta strong { color: var(--text); font-size: var(--text-body); }
 .mr-comments .mr-comments { margin-top: .65rem; padding-left: .85rem; border-left: 1px solid var(--border); }
