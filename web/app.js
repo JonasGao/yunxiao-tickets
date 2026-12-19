@@ -50,7 +50,12 @@ if (detailPage) {
   const versions = document.getElementById("mr-versions");
   const sidebar = detailPage.querySelector(".mr-sidebar");
   const mobileOverview = detailPage.querySelector(".mr-mobile-overview");
-  const narrow = matchMedia("(max-width: 46rem)");
+  const narrow = matchMedia("(max-width: 46rem), (max-width: 64rem) and (hover: none) and (pointer: coarse)");
+  const touch = matchMedia("(hover: none) and (pointer: coarse)");
+  const viewport = document.querySelector('meta[name="viewport"]');
+  const defaultViewport = viewport.content;
+  const menu = detailPage.querySelector(".mr-mobile-menu");
+  const titleDialog = detailPage.querySelector(".mr-title-dialog");
 
   function measureStickyRegions() {
     detailPage.style.setProperty("--mr-title-height", `${titlebar.getBoundingClientRect().height}px`);
@@ -58,8 +63,17 @@ if (detailPage) {
   }
 
   function placeOverview() {
-    if (narrow.matches) mobileOverview.append(nav, versions);
-    else sidebar.prepend(nav, versions);
+    const mobile = narrow.matches;
+    detailPage.toggleAttribute("data-mobile-detail", mobile);
+    viewport.content = mobile && touch.matches ? defaultViewport + ", maximum-scale=1, user-scalable=no" : defaultViewport;
+    menu.open = false;
+    if (mobile) {
+      titlebar.append(nav);
+      mobileOverview.append(versions);
+    } else {
+      sidebar.prepend(nav, versions);
+      if (titleDialog.open) titleDialog.close();
+    }
     measureStickyRegions();
     const hash = location.hash;
     if (hash && Array.from(nav.querySelectorAll("a")).some(link => link.hash === hash)) {
@@ -81,6 +95,17 @@ if (detailPage) {
   markCurrentSection();
   narrow.addEventListener("change", placeOverview);
   window.addEventListener("hashchange", markCurrentSection);
+  touch.addEventListener("change", placeOverview);
+  detailPage.querySelector(".mr-mobile-title").addEventListener("click", () => titleDialog.showModal());
+  document.addEventListener("click", event => {
+    if (menu.open && !menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary").focus();
+    }
+  });
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(measureStickyRegions);
     observer.observe(titlebar);
@@ -93,30 +118,122 @@ if (commentFilter) {
   const discussion = commentFilter.closest("[data-discussion]");
   const comments = discussion.querySelector(".mr-comments");
   const empty = discussion.querySelector("[data-comment-empty]");
+  const folds = Array.from(comments.querySelectorAll(".mr-comment-replies"));
+  const foldActions = discussion.querySelector(".mr-fold-actions");
+  const announcement = discussion.querySelector("[data-comment-announcement]");
+  const unresolvedCount = detailPage.querySelector("[data-mr-unresolved-count]");
+  const stateLabels = { resolved: "已解决", unresolved: "未解决", unknown: "状态未知" };
+  let unfilteredFolds = null;
 
-  function filterCommentList(list, resolution) {
-    let hasMatches = false;
+  function filterCommentList(list, inherited, revealMatches) {
+    let count = 0;
     for (const comment of list.children) {
-      const matches = resolution === "all" || comment.dataset.resolution === resolution;
+      const resolution = comment.hasAttribute("data-explicit-resolution") ? comment.dataset.resolution : inherited;
+      if (comment.dataset.resolution !== resolution) comment.dataset.resolution = resolution;
+      const matches = commentFilter.value === "all" || commentFilter.value === resolution;
       const content = comment.querySelector(":scope > .mr-comment-content");
-      const replies = comment.querySelector(":scope > .mr-comments");
-      const hasMatchingReplies = replies ? filterCommentList(replies, resolution) : false;
+      const context = comment.querySelector(":scope > .mr-comment-context");
+      const state = content.querySelector(".status-badge");
+      if (state.dataset.status !== resolution) {
+        state.dataset.status = resolution;
+        state.textContent = stateLabels[resolution];
+      }
+      const form = content.querySelector(".mr-comment-resolution");
+      if (form && !form.hasAttribute("aria-busy")) {
+        const resolved = resolution === "resolved";
+        form.elements.resolved.value = String(!resolved);
+        form.querySelector("button").textContent = resolved ? "取消已解决" : "标记为已解决";
+      }
+      const replies = comment.querySelector(":scope > .mr-comment-replies");
+      let matchesBelow = 0;
+      if (replies) {
+        matchesBelow = filterCommentList(replies.querySelector(":scope > .mr-comments"), resolution, revealMatches);
+        replies.hidden = matchesBelow === 0;
+        replies.querySelector(":scope > summary [data-reply-count]").textContent = matchesBelow;
+        if (revealMatches && matchesBelow) replies.open = true;
+      }
       content.hidden = !matches;
-      comment.hidden = !matches && !hasMatchingReplies;
-      if (!comment.hidden) hasMatches = true;
+      context.hidden = matches || matchesBelow === 0;
+      comment.hidden = !matches && matchesBelow === 0;
+      count += Number(matches) + matchesBelow;
     }
-    list.hidden = !hasMatches;
-    return hasMatches;
+    return count;
   }
 
-  function filterComments() {
-    empty.hidden = filterCommentList(comments, commentFilter.value);
+  function filterComments(revealMatches = false) {
+    const matches = filterCommentList(comments, "unknown", revealMatches);
+    comments.hidden = !matches;
+    empty.hidden = matches > 0;
+    foldActions.hidden = !folds.some(fold => !fold.hidden);
   }
+
+  function changeFilter() {
+    if (commentFilter.value === "all") {
+      if (unfilteredFolds) folds.forEach((fold, index) => { fold.open = unfilteredFolds[index]; });
+      unfilteredFolds = null;
+      filterComments();
+    } else {
+      unfilteredFolds ??= folds.map(fold => fold.open);
+      filterComments(true);
+    }
+  }
+
+  foldActions.addEventListener("click", event => {
+    const button = event.target.closest("[data-fold-all]");
+    if (!button) return;
+    for (const fold of folds) {
+      if (!fold.hidden) fold.open = button.dataset.foldAll === "open";
+    }
+  });
+
+  discussion.addEventListener("submit", async event => {
+    const form = event.target;
+    if (!form.matches(".mr-comment-resolution")) return;
+    event.preventDefault();
+    if (form.hasAttribute("aria-busy")) return;
+    const button = form.querySelector("button");
+    const error = form.querySelector(".mr-comment-error");
+    const resolved = form.elements.resolved.value === "true";
+    const body = new URLSearchParams(new FormData(form));
+    form.setAttribute("aria-busy", "true");
+    button.setAttribute("aria-disabled", "true");
+    button.textContent = "保存中…";
+    error.hidden = true;
+    let saved = false;
+    try {
+      const response = await fetch(form.action, { method: "POST", headers: { Accept: "application/json" }, body });
+      if (response.redirected) {
+        location.assign(response.url);
+        return;
+      }
+      if (response.ok) {
+        const result = await response.json();
+        const comment = form.closest(".mr-comment");
+        comment.dataset.resolution = resolved ? "resolved" : "unresolved";
+        comment.setAttribute("data-explicit-resolution", "");
+        if (unresolvedCount) unresolvedCount.textContent = result.unresolvedCount ?? "刷新后查看";
+        announcement.textContent = resolved ? "评论已标记为已解决。" : "已取消评论的已解决状态。";
+        saved = true;
+      } else {
+        error.textContent = (await response.text()).trim();
+        error.hidden = false;
+      }
+    } catch {
+      error.textContent = "暂未确认评论状态，请重新加载详情后再试。";
+      error.hidden = false;
+    } finally {
+      const focused = document.activeElement === button;
+      form.removeAttribute("aria-busy");
+      button.removeAttribute("aria-disabled");
+      filterComments();
+      if (saved && focused && button.closest("[hidden]")) commentFilter.focus();
+    }
+  });
 
   commentFilter.closest(".mr-comment-filter").hidden = false;
-  commentFilter.addEventListener("change", filterComments);
-  window.addEventListener("pageshow", filterComments);
-  filterComments();
+  commentFilter.addEventListener("change", changeFilter);
+  window.addEventListener("pageshow", event => { if (event.persisted) changeFilter(); });
+  changeFilter();
 }
 
 for (const button of document.querySelectorAll("[data-toggle-password]")) {

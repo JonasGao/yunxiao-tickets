@@ -121,9 +121,25 @@
 {{define "merge-request-detail"}}
   {{$detail := .MR.Detail}}
   <header class="mr-titlebar" aria-labelledby="mr-title">
-    <h1 id="mr-title"><a href="#main-content" title="返回页首"><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</a></h1>
-    <span class="status-badge" data-status="{{$detail.State}}">{{$detail.StateLabel}}</span>
+    <div class="mr-title-line">
+      <h1 id="mr-title">
+        <a class="mr-desktop-title" href="#main-content" title="返回页首"><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</a>
+        <button class="mr-mobile-title" type="button" aria-haspopup="dialog"><span class="mr-number">!{{$detail.Number}}</span><span class="mr-mobile-title-text">{{$detail.Title}}</span></button>
+      </h1>
+      <span class="status-badge" data-status="{{$detail.State}}">{{$detail.StateLabel}}</span>
+      <details class="mr-mobile-menu">
+        <summary class="button button-secondary" aria-label="主导航">☰</summary>
+        <div class="mr-mobile-menu-content content-section">
+          {{template "primary-nav" .}}
+          <form action="/logout" method="post"><button class="button button-secondary" type="submit">退出登录</button></form>
+        </div>
+      </details>
+    </div>
   </header>
+  <dialog class="mr-title-dialog content-section" aria-labelledby="mr-full-title">
+    <h2 id="mr-full-title"><span class="mr-number">!{{$detail.Number}}</span> {{$detail.Title}}</h2>
+    <form method="dialog"><button class="button button-secondary" type="submit">关闭</button></form>
+  </dialog>
   <div class="page-heading mr-detail-meta">
     <div class="mr-row-meta">
       {{if $detail.Author}}<span>{{$detail.Author}}</span>{{end}}
@@ -156,14 +172,18 @@
                   <option value="resolved">已解决</option>
                 </select>
               </div>
+              <div class="mr-fold-actions" hidden>
+                <button class="mr-comment-action" type="button" data-fold-all="open">展开全部</button>
+                <button class="mr-comment-action" type="button" data-fold-all="closed">收起全部</button>
+              </div>
             {{end}}
-            <a class="mr-mobile-return" href="#main-content">回页首</a>
           </div>
         </div>
         {{if $detail.CommentError}}
           <p class="notice notice-error" role="alert">{{$detail.CommentError}}</p>
         {{end}}
         {{if $detail.Comments}}
+          <p class="sr-only" role="status" data-comment-announcement></p>
           {{template "merge-request-comments" $detail.Comments}}
           <p class="mr-muted mr-comment-empty" role="status" data-comment-empty hidden>没有符合此状态的评论或回复。</p>
         {{else if not $detail.CommentError}}
@@ -240,7 +260,7 @@
           <section class="mr-section" aria-labelledby="mr-overview">
             <h2 id="mr-overview">详细信息</h2>
             <dl class="mr-fields">
-              {{range $detail.Fields}}{{if .Value}}<div><dt>{{.Name}}</dt><dd>{{.Value}}</dd></div>{{end}}{{end}}
+              {{range $detail.Fields}}{{if .Value}}<div><dt>{{.Name}}</dt><dd{{if eq .Name "未解决评论"}} data-mr-unresolved-count{{end}}>{{.Value}}</dd></div>{{end}}{{end}}
             </dl>
           </section>
         </section>
@@ -287,16 +307,31 @@
 {{define "merge-request-comments"}}
   <ol class="mr-comments" role="list">
     {{range .}}
-      <li class="mr-comment" data-resolution="{{.Resolution}}">
+      <li class="mr-comment" data-depth="{{if ge .Depth 4}}deep{{else}}{{.Depth}}{{end}}" data-resolution="{{.Resolution}}"{{if .ExplicitResolution}} data-explicit-resolution{{end}}>
+        <p class="mr-comment-context mr-muted" hidden>{{.Author}}的上级评论{{if .ParentAuthor}} · 回复 {{.ParentAuthor}}{{end}}</p>
         <div class="mr-comment-content">
           <div class="mr-comment-meta">
             <strong>{{.Author}}</strong>
             <span class="status-badge" data-status="{{.Resolution}}">{{if eq .Resolution "resolved"}}已解决{{else if eq .Resolution "unresolved"}}未解决{{else}}状态未知{{end}}</span>
             {{if .Created}}<span>{{.Created}}</span>{{end}}{{if .Context}}<span>{{.Context}}</span>{{end}}
+            {{if .ParentAuthor}}<span class="mr-comment-parent">回复 {{.ParentAuthor}}</span>{{end}}
           </div>
           <div class="prose">{{.Content}}</div>
+          {{if .ResolveURL}}
+            <form class="mr-comment-resolution" action="{{.ResolveURL}}" method="post">
+              <input type="hidden" name="comment" value="{{.ID}}">
+              <input type="hidden" name="resolved" value="{{if eq .Resolution "resolved"}}false{{else}}true{{end}}">
+              <button class="mr-comment-action" type="submit">{{if eq .Resolution "resolved"}}取消已解决{{else}}标记为已解决{{end}}</button>
+              <p class="mr-comment-error" role="alert" hidden></p>
+            </form>
+          {{end}}
         </div>
-        {{if .Replies}}{{template "merge-request-comments" .Replies}}{{end}}
+        {{if .Replies}}
+          <details class="mr-comment-replies"{{if eq .Depth 0}} open{{end}}>
+            <summary class="mr-comment-action"><span>展开</span><span>收起</span> <span data-reply-count>{{.ReplyCount}}</span> 条回复</summary>
+            {{template "merge-request-comments" .Replies}}
+          </details>
+        {{end}}
       </li>
     {{end}}
   </ol>

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"math"
@@ -208,6 +209,54 @@ func (a *application) deleteMergeRequestBranch(w http.ResponseWriter, r *http.Re
 	a.serveMergeRequest(w, r, "delete-branch")
 }
 
+func (a *application) resolveMergeRequestComment(w http.ResponseWriter, r *http.Request) {
+	if !parseForm(w, r) {
+		return
+	}
+	selection, valid := parseMRSelection(r.URL.Query())
+	number, commentID := r.PathValue("number"), r.PostForm.Get("comment")
+	state := r.PostForm.Get("resolved")
+	if !valid || selection.repo == "" || !positiveMRID(number) || !codeupIDPattern.MatchString(commentID) || (state != "true" && state != "false") {
+		http.Error(w, "合并请求、评论或解决状态无效，请重新加载详情。", http.StatusBadRequest)
+		return
+	}
+	token := a.store.get().Token
+	if token == "" {
+		http.Error(w, "请先配置云效个人访问令牌。", http.StatusConflict)
+		return
+	}
+	resolved := state == "true"
+	if err := a.yx.codeupResolveComment(r.Context(), token, selection, number, commentID, resolved); err != nil {
+		status, message := codeupFailure(err, "更新评论状态", true)
+		switch status {
+		case http.StatusNotFound:
+			message = "云效找不到此评论，请重新加载详情。"
+		case http.StatusConflict:
+			message = "云效拒绝更改此评论的状态，请刷新详情后重试。"
+		}
+		http.Error(w, message, status)
+		return
+	}
+	if r.Header.Get("Accept") == "application/json" {
+		response := struct {
+			UnresolvedCount *int `json:"unresolvedCount"`
+		}{}
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if detail, err := a.yx.codeupRequestDetail(ctx, token, selection, number); err == nil {
+			response.UnresolvedCount = &detail.UnresolvedComment
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(response)
+		return
+	}
+	result := "comment-unresolved"
+	if resolved {
+		result = "comment-resolved"
+	}
+	http.Redirect(w, r, selection.url("/"+number, result)+"#mr-discussion", http.StatusSeeOther)
+}
+
 func (a *application) serveMergeRequest(w http.ResponseWriter, r *http.Request, action string) {
 	token := a.store.get().Token
 	data := pageData{Screen: "merge-requests", Title: "合并请求", Configured: token != ""}
@@ -261,6 +310,10 @@ func (a *application) serveMergeRequest(w http.ResponseWriter, r *http.Request, 
 			if detail.Status == "MERGED" {
 				data.MR.Notice = "已删除源分支。"
 			}
+		case "comment-resolved":
+			data.MR.Notice = "评论已标记为已解决。"
+		case "comment-unresolved":
+			data.MR.Notice = "已取消评论的已解决状态。"
 		}
 	} else if status == http.StatusOK {
 		var result string
@@ -290,10 +343,11 @@ func (a *application) serveMergeRequest(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		_, data.MR.Detail.CommentError = codeupFailure(err, "评论与回复", false)
 	} else {
-		threads, missing := makeMRComments(comments)
+		resolveURL := selection.url("/"+number+"/resolve-comment", "")
+		threads, missing := makeMRComments(comments, resolveURL)
 		if len(missing) > 0 {
 			if replies, err := a.yx.codeupComments(ctx, token, selection, number, missing); err == nil {
-				threads, missing = makeMRComments(append(comments, replies...))
+				threads, missing = makeMRComments(append(comments, replies...), resolveURL)
 			}
 		}
 		data.MR.Detail.Comments = threads

@@ -51,6 +51,7 @@ func (a *application) routes() http.Handler {
 	mux.HandleFunc("POST /merge-requests/{number}/review", a.requireLogin(a.reviewMergeRequest))
 	mux.HandleFunc("POST /merge-requests/{number}/merge", a.requireLogin(a.mergeSelectedRequest))
 	mux.HandleFunc("POST /merge-requests/{number}/delete-branch", a.requireLogin(a.deleteMergeRequestBranch))
+	mux.HandleFunc("POST /merge-requests/{number}/resolve-comment", a.requireLogin(a.resolveMergeRequestComment))
 	mux.HandleFunc("GET /login", a.loginPage)
 	mux.HandleFunc("POST /login", a.login)
 	mux.HandleFunc("POST /logout", a.requireLogin(a.logout))
@@ -93,6 +94,10 @@ func render(w http.ResponseWriter, status int, data pageData) {
 		log.Printf("render page: %v", err)
 		http.Error(w, "页面加载失败", http.StatusInternalServerError)
 		return
+	}
+	if data.MR.Detail != nil {
+		h := w.Header()
+		h.Set("Content-Security-Policy", h.Get("Content-Security-Policy")+"; connect-src 'self'")
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)

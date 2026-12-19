@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,13 +39,30 @@ func (c *yunxiaoClient) codeupComments(ctx context.Context, token string, select
 	return comments, err
 }
 
+func (c *yunxiaoClient) codeupResolveComment(ctx context.Context, token string, selection mrSelection, number, commentID string, resolved bool) error {
+	path := codeupMRPath(selection, number) + "/comments/" + url.PathEscape(commentID)
+	body := struct {
+		Resolved bool `json:"resolved"`
+	}{Resolved: resolved}
+	var response struct {
+		Result bool `json:"result"`
+	}
+	if _, err := c.request(ctx, http.MethodPut, path, token, body, &response); err != nil {
+		return err
+	}
+	if !response.Result {
+		return errCodeupActionUnconfirmed
+	}
+	return nil
+}
+
 type commentEntry struct {
 	view     *mrCommentView
 	parentID string
 	parent   *commentEntry
 }
 
-func makeMRComments(comments []codeupComment) ([]*mrCommentView, []string) {
+func makeMRComments(comments []codeupComment, resolveURL string) ([]*mrCommentView, []string) {
 	byID := make(map[string]*commentEntry)
 	references := make(map[string]string)
 	drafts := make(map[string]bool)
@@ -77,6 +95,9 @@ func makeMRComments(comments []codeupComment) ([]*mrCommentView, []string) {
 				Author: firstNonEmpty(comment.Author.displayName(), "未知用户"), Created: displayTime(comment.Created),
 				Context: source, Content: renderMRContent(content),
 			}}
+			if !comment.Deleted && codeupIDPattern.MatchString(comment.ID) {
+				entry.view.ID = comment.ID
+			}
 			if comment.ID != "" {
 				byID[comment.ID] = entry
 			}
@@ -84,7 +105,11 @@ func makeMRComments(comments []codeupComment) ([]*mrCommentView, []string) {
 		} else if entry.parentID == "" {
 			entry.parentID = parentID
 		}
+		if comment.Deleted {
+			entry.view.ID = ""
+		}
 		if comment.Resolved != nil {
+			entry.view.ExplicitResolution = true
 			entry.view.Resolution = "unresolved"
 			if *comment.Resolved {
 				entry.view.Resolution = "resolved"
@@ -133,17 +158,25 @@ func makeMRComments(comments []codeupComment) ([]*mrCommentView, []string) {
 		if parent == nil {
 			roots = append(roots, entry.view)
 		} else {
+			entry.view.ParentAuthor = parent.view.Author
 			parent.view.Replies = append(parent.view.Replies, entry.view)
 		}
 	}
 	slices.Sort(missingReplies)
-	inheritCommentResolution(roots, "unknown")
+	prepareCommentThreads(roots, "unknown", resolveURL, 0)
 	return roots, missingReplies
 }
 
-func inheritCommentResolution(comments []*mrCommentView, inherited string) {
+func prepareCommentThreads(comments []*mrCommentView, inherited, resolveURL string, depth int) int {
+	count := len(comments)
 	for _, comment := range comments {
 		comment.Resolution = firstNonEmpty(comment.Resolution, inherited)
-		inheritCommentResolution(comment.Replies, comment.Resolution)
+		comment.Depth = depth
+		if comment.ID != "" && comment.Resolution != "unknown" {
+			comment.ResolveURL = resolveURL
+		}
+		comment.ReplyCount = prepareCommentThreads(comment.Replies, comment.Resolution, resolveURL, depth+1)
+		count += comment.ReplyCount
 	}
+	return count
 }

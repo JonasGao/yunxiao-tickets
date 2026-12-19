@@ -38,11 +38,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a class="wordmark" href="/"><span class="wordmark-icon" aria-hidden="true">Y</span><span class="wordmark-name">云效票据台</span></a>
-      <nav class="primary-nav" aria-label="主导航">
-        <a {{if eq .Screen "search"}}aria-current="page"{{end}} aria-label="工作项查询" href="/">工作项<span class="nav-query-label">查询</span></a>
-        <a {{if eq .Screen "merge-requests"}}aria-current="page"{{end}} href="/merge-requests">合并请求</a>
-        <a {{if eq .Screen "settings"}}aria-current="page"{{end}} href="/settings">云效设置</a>
-      </nav>
+      {{template "primary-nav" .}}
       <div class="topbar-actions">
         <span class="status-badge connection-status" data-status="{{if .Configured}}configured{{else}}pending{{end}}">{{if .Configured}}已配置{{else}}待配置{{end}}</span>
         <form action="/logout" method="post"><button class="icon-button logout-button" type="submit" title="退出登录" aria-label="退出登录"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3m8-7h6a2 2 0 012 2v10a2 2 0 01-2 2h-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
@@ -184,6 +180,14 @@
 {{end}}
 </body>
 </html>
+{{end}}
+
+{{define "primary-nav"}}
+  <nav class="primary-nav" aria-label="主导航">
+    <a {{if eq .Screen "search"}}aria-current="page"{{end}} aria-label="工作项查询" href="/">工作项<span class="nav-query-label">查询</span></a>
+    <a {{if eq .Screen "merge-requests"}}aria-current="page"{{end}} href="/merge-requests">合并请求</a>
+    <a {{if eq .Screen "settings"}}aria-current="page"{{end}} href="/settings">云效设置</a>
+  </nav>
 {{end}}
 
 {{define "relation-items"}}

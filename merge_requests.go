@@ -117,12 +117,18 @@ func makeMRVersions(patches []codeupPatchSet) []mrVersionView {
 }
 
 type mrCommentView struct {
-	Author     string
-	Created    string
-	Context    string
-	Content    template.HTML
-	Resolution string
-	Replies    []*mrCommentView
+	Author             string
+	Created            string
+	Context            string
+	Content            template.HTML
+	Resolution         string
+	ExplicitResolution bool
+	ID                 string
+	ResolveURL         string
+	ParentAuthor       string
+	Depth              int
+	ReplyCount         int
+	Replies            []*mrCommentView
 }
 
 type mrSelection struct {
