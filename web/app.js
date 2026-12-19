@@ -404,6 +404,120 @@ for (const select of document.querySelectorAll("[data-searchable-select]:enabled
   enableSearchableSelect(select);
 }
 
+const favoritesPanel = document.querySelector("[data-mr-favorites]");
+if (favoritesPanel) {
+  const storageKey = "yunxiao-tickets.mr-favorites";
+  const list = favoritesPanel.querySelector("[data-favorites-list]");
+  const empty = favoritesPanel.querySelector("[data-favorites-empty]");
+  const save = favoritesPanel.querySelector("[data-save-favorite]");
+  const feedback = favoritesPanel.querySelector("[data-favorites-feedback]");
+  const params = new URLSearchParams();
+  const names = [];
+  // Capture the server-rendered selection, even while a new query is loading.
+  for (const id of ["mr-org", "mr-repo", "mr-status", "mr-author"]) {
+    const select = document.getElementById(id);
+    const option = select && Array.from(select.options).find(option => option.defaultSelected);
+    if (option?.value) {
+      params.set(select.name, option.value);
+      names.push(option.textContent.trim());
+    }
+  }
+  const current = { query: params.toString(), name: names.join(" · ") };
+  let favorites = [];
+
+  function showFavoriteFeedback(message, error = false) {
+    feedback.className = error ? "mr-favorites-feedback" : "sr-only";
+    feedback.textContent = message;
+  }
+
+  function readFavorites() {
+    let stored;
+    try {
+      stored = localStorage.getItem(storageKey);
+    } catch {
+      showFavoriteFeedback("无法读取浏览器中的收藏。", true);
+      return;
+    }
+    try {
+      const entries = JSON.parse(stored);
+      favorites = Array.isArray(entries) ? entries.filter(entry => entry &&
+        typeof entry.query === "string" && typeof entry.name === "string" &&
+        new URLSearchParams(entry.query).get("org")) : [];
+    } catch {
+      favorites = [];
+    }
+  }
+
+  function writeFavorites(entries) {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(entries));
+    } catch {
+      showFavoriteFeedback("无法保存收藏，请检查浏览器存储设置。", true);
+      return false;
+    }
+    favorites = entries;
+    renderFavorites();
+    return true;
+  }
+
+  function renderFavorites() {
+    const saved = favorites.some(favorite => favorite.query === current.query);
+    save.disabled = !params.has("org") || saved;
+    save.querySelector("[data-favorite-star]").textContent = saved ? "★" : "☆";
+    save.querySelector("[data-favorite-label]").textContent = saved ? "已收藏当前条件" : "收藏当前条件";
+    empty.hidden = favorites.length > 0;
+    list.replaceChildren(...favorites.map((favorite, index) => {
+      const item = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = "/merge-requests?" + favorite.query;
+      link.textContent = favorite.name;
+      link.title = favorite.name;
+      if (favorite.query === current.query) link.setAttribute("aria-current", "true");
+      const hasRepo = new URLSearchParams(favorite.query).has("repo");
+      link.dataset.loadingTarget = hasRepo ? "mr-results" : "mr-filters";
+      link.dataset.loadingMessage = hasRepo ? "正在按收藏条件查询…" : "正在加载仓库…";
+      const remove = document.createElement("button");
+      remove.className = "mr-favorite-remove";
+      remove.type = "button";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "移除收藏：" + favorite.name);
+      remove.title = "移除收藏";
+      remove.addEventListener("click", () => {
+        readFavorites();
+        if (!writeFavorites(favorites.filter(entry => entry.query !== favorite.query))) return;
+        showFavoriteFeedback("已移除收藏：" + favorite.name);
+        const next = list.children[index] || list.lastElementChild;
+        (next?.firstElementChild || (save.disabled ? favoritesPanel.querySelector("h2") : save)).focus();
+      });
+      item.append(link, remove);
+      return item;
+    }));
+  }
+
+  function restoreFavorites() {
+    readFavorites();
+    renderFavorites();
+  }
+
+  save.addEventListener("click", () => {
+    readFavorites();
+    if (!params.has("org") || favorites.some(favorite => favorite.query === current.query)) {
+      renderFavorites();
+      return;
+    }
+    if (writeFavorites([current, ...favorites])) {
+      showFavoriteFeedback("已收藏：" + current.name);
+      list.firstElementChild.firstElementChild.focus();
+    }
+  });
+  restoreFavorites();
+  favoritesPanel.hidden = false;
+  window.addEventListener("pageshow", restoreFavorites);
+  window.addEventListener("storage", event => {
+    if (event.key === storageKey || event.key === null) restoreFavorites();
+  });
+}
+
 const scrollableContent = document.querySelectorAll(".prose pre, .prose table, .raw-details pre");
 if (scrollableContent.length && typeof ResizeObserver !== "undefined") {
   const resizeObserver = new ResizeObserver(entries => {

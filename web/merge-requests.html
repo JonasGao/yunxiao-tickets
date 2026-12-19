@@ -50,6 +50,15 @@
           </form>
           {{if .MR.AuthorNotice}}<p class="mr-author-notice" role="status">{{.MR.AuthorNotice}}</p>{{end}}
         {{end}}
+        <section class="mr-favorites" data-mr-favorites aria-labelledby="mr-favorites-title" hidden>
+          <div class="mr-favorites-shortcuts">
+            <h2 id="mr-favorites-title" tabindex="-1">查询收藏</h2>
+            <ul class="mr-favorites-list" aria-labelledby="mr-favorites-title" data-favorites-list></ul>
+            <p class="mr-muted" data-favorites-empty>暂无收藏</p>
+          </div>
+          <button class="button button-secondary mr-favorite-save" type="button" data-save-favorite disabled><span aria-hidden="true" data-favorite-star>☆</span><span data-favorite-label>收藏当前条件</span></button>
+          <p class="sr-only" role="status" data-favorites-feedback></p>
+        </section>
         <form class="mr-id-form" method="get" action="/merge-requests" data-loading-target="mr-results" data-loading-message="正在打开合并请求…">
           {{if .OrgID}}<input type="hidden" name="org" value="{{.OrgID}}">{{end}}
           {{if .MR.RepositoryID}}<input type="hidden" name="repo" value="{{.MR.RepositoryID}}">{{end}}
